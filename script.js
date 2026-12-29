@@ -52,8 +52,6 @@
   const LEVELS = {
     1: { name: 'CALM SOUND (TUTORIAL)', baseSpeed: 125, drift: 0, perfectTol: 0.095, goodTol: 0.2, spawnBase: 2.9, tutorial: true, goal: 5, channelScale: 1.0 },
     2: { name: 'DRIFT ICE', baseSpeed: 235, drift: 0.048, perfectTol: 0.052, goodTol: 0.11, spawnBase: 1.55, goal: 8, channelScale: 0.84 },
-    3: { name: 'SQUALL CHANNEL', baseSpeed: 225, drift: 0.045, perfectTol: 0.062, goodTol: 0.13, spawnBase: 1.8, goal: 10, channelScale: 0.82 },
-    4: { name: 'GLACIAL TRENCH', baseSpeed: 255, drift: 0.065, perfectTol: 0.055, goodTol: 0.118, spawnBase: 1.6, goal: 12, channelScale: 0.78 },
   };
   let selectedLevel = 1;
 
@@ -515,7 +513,7 @@
     }
     overTitle.textContent = reason;
     overTitle.style.color = victory ? '#f7d99c' : '';
-    nextLevelBtn.classList.toggle('hidden', !(victory && selectedLevel < 4));
+    nextLevelBtn.classList.toggle('hidden', !(victory && selectedLevel < 2));
     updateHUD();
     finalScore.textContent = state.score;
     finalBest.textContent = bestScore;
@@ -690,7 +688,7 @@
   menuHudBtn.addEventListener('click', openMainMenu);
   overMenuBtn.addEventListener('click', openMainMenu);
   nextLevelBtn.addEventListener('click', () => {
-    selectLevel(Math.min(4, selectedLevel + 1));
+    selectLevel(Math.min(2, selectedLevel + 1));
     startGame();
   });
   sortPerfectBtn.addEventListener('click', () => handleSortChoice('perfect'));
