@@ -161,6 +161,7 @@
     gates: [],
     particles: [],
     popups: [],
+    rings: [],
     stars: [],
     mountains: [],
     mistBands: [],
@@ -498,6 +499,10 @@
     }
   }
 
+  function spawnRing(x, y, color) {
+    state.rings.push({ x, y, r: 16, maxR: 92, life: 0.55, maxLife: 0.55, color });
+  }
+
   function addPopup(x, y, text, color) {
     state.popups.push({
       x,
@@ -566,6 +571,7 @@
       state.lockFlash = 0.65;
       state.lockFlashColor = '#f7d99c';
       sfxLockPerfect();
+      spawnRing(candidate.x, centerY, '#f7d99c');
       spawnParticles(candidate.x, topY, '#f7d99c', 12);
       spawnParticles(candidate.x, botY, '#f7d99c', 12);
       addPopup(candidate.x, centerY - 30, `PERFECT +${pts} · Δ${errorM.toFixed(1)}m ≤ ±${perfectTolM.toFixed(1)}m`, '#f7d99c');
@@ -578,6 +584,7 @@
       state.lockFlash = 0.4;
       state.lockFlashColor = '#7fd8be';
       sfxLockGood();
+      spawnRing(candidate.x, centerY, '#7fd8be');
       spawnParticles(candidate.x, topY, '#7fd8be', 8);
       spawnParticles(candidate.x, botY, '#7fd8be', 8);
       addPopup(candidate.x, centerY - 30, `PASS +${pts} · Δ${errorM.toFixed(1)}m ≤ ±${goodTolM.toFixed(1)}m`, '#7fd8be');
@@ -590,6 +597,7 @@
       state.lockFlash = 0.55;
       state.lockFlashColor = '#e26b5c';
       sfxMiss();
+      spawnRing(candidate.x, centerY, '#e26b5c');
       spawnParticles(candidate.x, centerY, '#e26b5c', 14);
       addPopup(candidate.x, centerY - 30, `FAIL · Δ${errorM.toFixed(1)}m > ±${goodTolM.toFixed(1)}m`, '#e26b5c');
       if (state.integrity <= 0) {
@@ -947,6 +955,14 @@
       p.vy *= 0.94;
       p.life -= dt;
       if (p.life <= 0) state.particles.splice(i, 1);
+    }
+
+    // Update expanding measurement lock rings
+    for (let i = state.rings.length - 1; i >= 0; i--) {
+      const rg = state.rings[i];
+      rg.life -= dt;
+      rg.r = 16 + (1 - rg.life / rg.maxLife) * (rg.maxR - 16);
+      if (rg.life <= 0) state.rings.splice(i, 1);
     }
 
     // Update popups
@@ -1499,6 +1515,17 @@
   }
 
   function drawParticlesAndPopups() {
+    for (const rg of state.rings) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, (rg.life / rg.maxLife) * 0.75);
+      ctx.strokeStyle = rg.color;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     for (const p of state.particles) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
