@@ -490,6 +490,10 @@
     state.popups = [];
     state.calveTimer = 4.0;
     state.spawnTimer = 0.35;
+    keys.widen = false;
+    keys.narrow = false;
+    draggingJaws = false;
+    dragMoved = false;
     lastTickStep = -1;
 
     spawnGate(0);
@@ -910,6 +914,9 @@
     }
 
     if (state.mode === 'playing') {
+      const calX = getCaliperX();
+      const centerY = getChannelCenterY();
+      const maxHalf = getMaxHalfGap();
       state.timeLeft = Math.max(0, state.timeLeft - dt);
       if (state.timeLeft <= 0) {
         endGame('TIME EXPIRED');
