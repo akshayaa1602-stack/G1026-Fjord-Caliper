@@ -848,6 +848,38 @@
         const g = state.gates[i];
         g.x -= g.speed * dt;
 
+        // Collision: incoming part <-> calving icebergs
+        const partHalfW = (g.w || 46) * 0.5;
+        const partSpan = getCurrentGateSpan(g);
+        const partTopY = centerY - partSpan * maxHalf;
+        const partBotY = centerY + partSpan * maxHalf;
+
+        for (const cb of state.calvingBergs) {
+          if (Math.abs(g.x - cb.x) < partHalfW + cb.w * 0.48) {
+            const cbEdgeY = cb.fromTop
+              ? centerY - maxHalf + cb.currentIntrusion * maxHalf * 2
+              : centerY + maxHalf - cb.currentIntrusion * maxHalf * 2;
+            const partHitsBerg = cb.fromTop ? partTopY < cbEdgeY : partBotY > cbEdgeY;
+            if (partHitsBerg && !g.resolved) {
+              // Compress part slightly away from the iceberg with ice chips
+              g.span = clamp(g.span - dt * 0.14, 0.18, 0.84);
+              if (Math.random() < 0.25) {
+                spawnParticles(g.x, cbEdgeY, '#cceafa', 2);
+              }
+            }
+          }
+        }
+
+        // Collision: incoming part <-> caliper jaws (when crossing caliper X)
+        if (!g.resolved && !g.jawTouched && Math.abs(g.x - calX) < partHalfW + 18) {
+          const spanDelta = Math.abs(state.caliperSpan - getCurrentGateSpan(g));
+          if (spanDelta <= 0.08) {
+            g.jawTouched = true;
+            spawnParticles(calX, centerY - state.caliperSpan * maxHalf, '#f7d99c', 5);
+            spawnParticles(calX, centerY + state.caliperSpan * maxHalf, '#f7d99c', 5);
+          }
+        }
+
         // If an unresolved gate passes completely behind the caliper line, count as miss
         if (!g.resolved && g.x < caliperX - 115) {
           g.resolved = true;
