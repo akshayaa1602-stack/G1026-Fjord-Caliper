@@ -1,0 +1,845 @@
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+
+  // HUD elements
+  const scoreVal = document.getElementById('scoreVal');
+  const bestVal = document.getElementById('bestVal');
+  const comboVal = document.getElementById('comboVal');
+  const zoneVal = document.getElementById('zoneVal');
+  const integrityPips = Array.from(document.querySelectorAll('#integrityPips .pip'));
+  const soundBtn = document.getElementById('soundBtn');
+  const soundIcon = document.getElementById('soundIcon');
+
+  const startOverlay = document.getElementById('startOverlay');
+  const overOverlay = document.getElementById('overOverlay');
+  const startBtn = document.getElementById('startBtn');
+  const retryBtn = document.getElementById('retryBtn');
+
+  const finalScore = document.getElementById('finalScore');
+  const finalBest = document.getElementById('finalBest');
+  const finalGates = document.getElementById('finalGates');
+  const finalPerfects = document.getElementById('finalPerfects');
+
+  // Persistent best score
+  const BEST_KEY = 'g1026_fjord_caliper_best';
+  let bestScore = Number(localStorage.getItem(BEST_KEY) || 0);
+  bestVal.textContent = bestScore;
+
+  // Audio synthesizer (unlocked on user gesture)
+  let audioCtx = null;
+  let soundEnabled = true;
+
+  function ensureAudio() {
+    if (!audioCtx && soundEnabled) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playTone(freq, duration, type = 'sine', gainPeak = 0.08, endFreq = null) {
+    if (!soundEnabled || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq !== null) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+    }
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  function sfxLockPerfect() {
+    playTone(587.33, 0.22, 'triangle', 0.1);
+    setTimeout(() => playTone(880, 0.3, 'sine', 0.08), 55);
+  }
+
+  function sfxLockGood() {
+    playTone(440, 0.18, 'triangle', 0.08);
+    setTimeout(() => playTone(554.37, 0.2, 'sine', 0.06), 45);
+  }
+
+  function sfxMiss() {
+    playTone(170, 0.28, 'sawtooth', 0.07, 92);
+  }
+
+  function sfxStart() {
+    playTone(330, 0.16, 'triangle', 0.07);
+    setTimeout(() => playTone(494, 0.24, 'sine', 0.07), 70);
+  }
+
+  soundBtn.addEventListener('click', () => {
+    soundEnabled = !soundEnabled;
+    soundBtn.classList.toggle('muted', !soundEnabled);
+    soundIcon.textContent = soundEnabled ? '♪' : '✕';
+    if (soundEnabled) ensureAudio();
+  });
+
+  // Canvas sizing
+  let width = 1280;
+  let height = 720;
+  let dpr = 1;
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Game state
+  const state = {
+    mode: 'title', // 'title' | 'playing' | 'gameover'
+    time: 0,
+    score: 0,
+    combo: 1,
+    sector: 1,
+    integrity: 3,
+    gatesCleared: 0,
+    perfectLocks: 0,
+    caliperSpan: 0.42, // normalized fraction of channel half-height (0.14 .. 0.88)
+    targetSpan: 0.42,
+    caliperVelocity: 0,
+    shake: 0,
+    lockFlash: 0,
+    lockFlashColor: '#f7d99c',
+    gates: [],
+    particles: [],
+    popups: [],
+    stars: [],
+    mountains: [],
+    mistBands: [],
+    spawnTimer: 0,
+  };
+
+  // Input tracking
+  const keys = {
+    widen: false,
+    narrow: false,
+  };
+  let pointerActive = false;
+
+  function setSpanFromClientY(clientY) {
+    const centerY = getChannelCenterY();
+    const maxHalf = getMaxHalfGap();
+    const dist = Math.abs(clientY - centerY);
+    state.targetSpan = clamp(dist / maxHalf, 0.14, 0.88);
+  }
+
+  function clamp(v, min, max) {
+    return v < min ? min : v > max ? max : v;
+  }
+
+  function getChannelCenterY() {
+    return height * 0.56;
+  }
+
+  function getMaxHalfGap() {
+    return Math.min(height * 0.34, 240);
+  }
+
+  function getCaliperX() {
+    return Math.max(120, Math.min(width * 0.28, 300));
+  }
+
+  // Generate static ambient scenery
+  function initScenery() {
+    state.stars = [];
+    for (let i = 0; i < 65; i++) {
+      state.stars.push({
+        x: Math.random(),
+        y: Math.random() * 0.38,
+        r: Math.random() * 1.4 + 0.4,
+        twinkle: Math.random() * Math.PI * 2,
+      });
+    }
+
+    state.mountains = [];
+    const layers = 3;
+    for (let l = 0; l < layers; l++) {
+      const pts = [];
+      const segments = 14;
+      for (let i = 0; i <= segments; i++) {
+        const t = i / segments;
+        const base = 0.22 + l * 0.06;
+        const peak = (Math.sin(t * Math.PI * (3 + l) + l * 1.9) * 0.5 + 0.5) * (0.09 - l * 0.018);
+        pts.push({ t, y: base - peak });
+      }
+      state.mountains.push({ layer: l, pts });
+    }
+
+    state.mistBands = [];
+    for (let i = 0; i < 5; i++) {
+      state.mistBands.push({
+        x: Math.random(),
+        y: 0.34 + Math.random() * 0.45,
+        w: 0.25 + Math.random() * 0.22,
+        speed: 0.008 + Math.random() * 0.012,
+        alpha: 0.04 + Math.random() * 0.06,
+      });
+    }
+  }
+  initScenery();
+
+  function spawnGate(offsetX = 0) {
+    const sectorSpeed = 165 + (state.sector - 1) * 28;
+    const prevGate = state.gates[state.gates.length - 1];
+    let span = 0.18 + Math.random() * 0.64;
+    if (prevGate) {
+      // Ensure varied yet fair jumps between consecutive gates
+      let tries = 0;
+      while (Math.abs(span - prevGate.span) < 0.12 && tries < 6) {
+        span = 0.18 + Math.random() * 0.64;
+        tries++;
+      }
+    }
+    const x = width + 110 + offsetX;
+    state.gates.push({
+      x,
+      span,
+      speed: sectorSpeed,
+      resolved: false,
+      result: null, // 'perfect' | 'good' | 'miss'
+      driftPhase: Math.random() * Math.PI * 2,
+      driftAmp: state.sector >= 3 ? Math.min(0.055, (state.sector - 2) * 0.018) : 0,
+      buoyPulse: Math.random() * Math.PI * 2,
+      alpha: 1,
+    });
+  }
+
+  function updateHUD() {
+    scoreVal.textContent = state.score;
+    bestVal.textContent = bestScore;
+    comboVal.textContent = `×${state.combo}`;
+    zoneVal.textContent = `SECTOR ${String(state.sector).padStart(2, '0')}`;
+    integrityPips.forEach((pip, idx) => {
+      pip.classList.toggle('active', idx < state.integrity);
+    });
+  }
+
+  function startGame() {
+    ensureAudio();
+    sfxStart();
+    state.mode = 'playing';
+    state.score = 0;
+    state.combo = 1;
+    state.sector = 1;
+    state.integrity = 3;
+    state.gatesCleared = 0;
+    state.perfectLocks = 0;
+    state.caliperSpan = 0.48;
+    state.targetSpan = 0.48;
+    state.shake = 0;
+    state.lockFlash = 0;
+    state.gates = [];
+    state.particles = [];
+    state.popups = [];
+    state.spawnTimer = 0.35;
+
+    spawnGate(0);
+    updateHUD();
+    startOverlay.classList.add('hidden');
+    overOverlay.classList.add('hidden');
+  }
+
+  function endGame() {
+    state.mode = 'gameover';
+    if (state.score > bestScore) {
+      bestScore = state.score;
+      localStorage.setItem(BEST_KEY, String(bestScore));
+    }
+    updateHUD();
+    finalScore.textContent = state.score;
+    finalBest.textContent = bestScore;
+    finalGates.textContent = state.gatesCleared;
+    finalPerfects.textContent = state.perfectLocks;
+    overOverlay.classList.remove('hidden');
+  }
+
+  function spawnParticles(x, y, color, count = 14) {
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+      const spd = 60 + Math.random() * 140;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life: 0.45 + Math.random() * 0.35,
+        maxLife: 0.8,
+        r: 2 + Math.random() * 2.5,
+        color,
+      });
+    }
+  }
+
+  function addPopup(x, y, text, color) {
+    state.popups.push({
+      x,
+      y,
+      text,
+      color,
+      life: 0.9,
+      maxLife: 0.9,
+    });
+  }
+
+  function getCurrentGateSpan(gate) {
+    if (gate.driftAmp === 0) return gate.span;
+    return clamp(gate.span + Math.sin(state.time * 1.9 + gate.driftPhase) * gate.driftAmp, 0.16, 0.86);
+  }
+
+  function attemptLock() {
+    if (state.mode !== 'playing') return;
+    ensureAudio();
+
+    const caliperX = getCaliperX();
+    // Find nearest unresolved gate within generous strike window
+    let candidate = null;
+    let bestDist = Infinity;
+    for (const g of state.gates) {
+      if (g.resolved) continue;
+      const d = Math.abs(g.x - caliperX);
+      if (d < 130 && d < bestDist) {
+        bestDist = d;
+        candidate = g;
+      }
+    }
+
+    if (!candidate) {
+      // Soft feedback pulse on empty lock
+      state.lockFlash = 0.25;
+      state.lockFlashColor = 'rgba(142, 167, 181, 0.5)';
+      playTone(220, 0.08, 'sine', 0.03);
+      return;
+    }
+
+    const actualSpan = getCurrentGateSpan(candidate);
+    const spanError = Math.abs(state.caliperSpan - actualSpan);
+    const centerY = getChannelCenterY();
+    const maxHalf = getMaxHalfGap();
+    const topY = centerY - actualSpan * maxHalf;
+    const botY = centerY + actualSpan * maxHalf;
+
+    candidate.resolved = true;
+
+    if (spanError <= 0.065) {
+      // PERFECT
+      candidate.result = 'perfect';
+      state.perfectLocks++;
+      state.gatesCleared++;
+      const pts = 150 * state.combo;
+      state.score += pts;
+      state.combo = Math.min(8, state.combo + 1);
+      state.lockFlash = 0.65;
+      state.lockFlashColor = '#f7d99c';
+      sfxLockPerfect();
+      spawnParticles(candidate.x, topY, '#f7d99c', 12);
+      spawnParticles(candidate.x, botY, '#f7d99c', 12);
+      addPopup(candidate.x, centerY - 26, `PERFECT +${pts}`, '#f7d99c');
+    } else if (spanError <= 0.14) {
+      // GOOD
+      candidate.result = 'good';
+      state.gatesCleared++;
+      const pts = 80 * state.combo;
+      state.score += pts;
+      state.lockFlash = 0.4;
+      state.lockFlashColor = '#7fd8be';
+      sfxLockGood();
+      spawnParticles(candidate.x, topY, '#7fd8be', 8);
+      spawnParticles(candidate.x, botY, '#7fd8be', 8);
+      addPopup(candidate.x, centerY - 26, `LOCKED +${pts}`, '#7fd8be');
+    } else {
+      // MISS
+      candidate.result = 'miss';
+      state.combo = 1;
+      state.integrity -= 1;
+      state.shake = 10;
+      state.lockFlash = 0.55;
+      state.lockFlashColor = '#e26b5c';
+      sfxMiss();
+      spawnParticles(candidate.x, centerY, '#e26b5c', 14);
+      addPopup(candidate.x, centerY - 26, 'MISALIGNED', '#e26b5c');
+      if (state.integrity <= 0) {
+        updateHUD();
+        endGame();
+        return;
+      }
+    }
+
+    // Advance sector every 5 cleared gates
+    state.sector = 1 + Math.floor(state.gatesCleared / 5);
+    if (state.score > bestScore) {
+      bestScore = state.score;
+      localStorage.setItem(BEST_KEY, String(bestScore));
+    }
+    updateHUD();
+  }
+
+  // Event listeners
+  startBtn.addEventListener('click', startGame);
+  retryBtn.addEventListener('click', startGame);
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'ArrowRight' || e.code === 'KeyD') {
+      keys.widen = true;
+    }
+    if (e.code === 'ArrowDown' || e.code === 'KeyS' || e.code === 'ArrowLeft' || e.code === 'KeyA') {
+      keys.narrow = true;
+    }
+    if (e.code === 'Space' || e.code === 'Enter') {
+      e.preventDefault();
+      if (state.mode === 'playing') {
+        attemptLock();
+      } else if (state.mode === 'title' && e.code === 'Space') {
+        startGame();
+      } else if (state.mode === 'gameover' && e.code === 'Space') {
+        startGame();
+      }
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'ArrowRight' || e.code === 'KeyD') {
+      keys.widen = false;
+    }
+    if (e.code === 'ArrowDown' || e.code === 'KeyS' || e.code === 'ArrowLeft' || e.code === 'KeyA') {
+      keys.narrow = false;
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (state.mode !== 'playing') return;
+    pointerActive = true;
+    setSpanFromClientY(e.clientY);
+  });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (state.mode !== 'playing') return;
+    ensureAudio();
+    pointerActive = true;
+    setSpanFromClientY(e.clientY);
+    attemptLock();
+  });
+
+  canvas.addEventListener('wheel', (e) => {
+    if (state.mode !== 'playing') return;
+    e.preventDefault();
+    state.targetSpan = clamp(state.targetSpan - e.deltaY * 0.00055, 0.14, 0.88);
+  }, { passive: false });
+
+  // Update loop
+  function update(dt) {
+    state.time += dt;
+
+    // Gentle idle animation on title screen
+    if (state.mode !== 'playing') {
+      state.caliperSpan = 0.42 + Math.sin(state.time * 0.9) * 0.14;
+      state.targetSpan = state.caliperSpan;
+    } else {
+      const kbSpeed = 0.85;
+      if (keys.widen) {
+        pointerActive = false;
+        state.targetSpan = clamp(state.targetSpan + kbSpeed * dt, 0.14, 0.88);
+      }
+      if (keys.narrow) {
+        pointerActive = false;
+        state.targetSpan = clamp(state.targetSpan - kbSpeed * dt, 0.14, 0.88);
+      }
+      // Smooth caliper inertia
+      const lerp = pointerActive ? 16 : 12;
+      state.caliperSpan += (state.targetSpan - state.caliperSpan) * Math.min(1, dt * lerp);
+    }
+
+    // Decay feedback timers
+    state.shake = Math.max(0, state.shake - dt * 28);
+    state.lockFlash = Math.max(0, state.lockFlash - dt * 2.1);
+
+    // Move mist
+    for (const m of state.mistBands) {
+      m.x -= m.speed * dt;
+      if (m.x + m.w < 0) m.x = 1.05;
+    }
+
+    if (state.mode === 'playing') {
+      const caliperX = getCaliperX();
+      const spawnInterval = Math.max(1.35, 2.35 - (state.sector - 1) * 0.14);
+      state.spawnTimer -= dt;
+      if (state.spawnTimer <= 0) {
+        spawnGate(0);
+        state.spawnTimer = spawnInterval;
+      }
+
+      for (let i = state.gates.length - 1; i >= 0; i--) {
+        const g = state.gates[i];
+        g.x -= g.speed * dt;
+
+        // If an unresolved gate passes completely behind the caliper line, count as miss
+        if (!g.resolved && g.x < caliperX - 115) {
+          g.resolved = true;
+          g.result = 'miss';
+          state.combo = 1;
+          state.integrity -= 1;
+          state.shake = 9;
+          state.lockFlash = 0.5;
+          state.lockFlashColor = '#e26b5c';
+          sfxMiss();
+          addPopup(caliperX, getChannelCenterY() - 26, 'MISSED GATE', '#e26b5c');
+          updateHUD();
+          if (state.integrity <= 0) {
+            endGame();
+            return;
+          }
+        }
+
+        if (g.resolved) {
+          g.alpha = Math.max(0, g.alpha - dt * 1.4);
+        }
+        if (g.x < -140) {
+          state.gates.splice(i, 1);
+        }
+      }
+    }
+
+    // Update particles
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+      p.life -= dt;
+      if (p.life <= 0) state.particles.splice(i, 1);
+    }
+
+    // Update popups
+    for (let i = state.popups.length - 1; i >= 0; i--) {
+      const pop = state.popups[i];
+      pop.y -= dt * 36;
+      pop.life -= dt;
+      if (pop.life <= 0) state.popups.splice(i, 1);
+    }
+  }
+
+  // Rendering helpers
+  function drawSkyAndMountains() {
+    const sky = ctx.createLinearGradient(0, 0, 0, height);
+    sky.addColorStop(0, '#0a1620');
+    sky.addColorStop(0.28, '#173242');
+    sky.addColorStop(0.55, '#123142');
+    sky.addColorStop(1, '#08161f');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, width, height);
+
+    // Subtle stars in upper twilight sky
+    for (const s of state.stars) {
+      const twinkle = 0.45 + 0.55 * Math.sin(state.time * 1.6 + s.twinkle);
+      ctx.fillStyle = `rgba(237, 243, 245, ${0.18 + twinkle * 0.45})`;
+      ctx.beginPath();
+      ctx.arc(s.x * width, s.y * height, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Distant fjord ridge silhouettes
+    const colors = ['#0d202c', '#102836', '#0c202a'];
+    for (const m of state.mountains) {
+      ctx.fillStyle = colors[m.layer];
+      ctx.beginPath();
+      ctx.moveTo(0, height * 0.4);
+      for (const p of m.pts) {
+        ctx.lineTo(p.t * width, p.y * height);
+      }
+      ctx.lineTo(width, height * 0.4);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  function drawWaterChannel() {
+    const centerY = getChannelCenterY();
+    const maxHalf = getMaxHalfGap();
+    const topBank = centerY - maxHalf - 18;
+    const botBank = centerY + maxHalf + 18;
+
+    // Water fill
+    const waterGrad = ctx.createLinearGradient(0, topBank, 0, botBank);
+    waterGrad.addColorStop(0, '#0c212c');
+    waterGrad.addColorStop(0.5, '#184457');
+    waterGrad.addColorStop(1, '#0b1e29');
+    ctx.fillStyle = waterGrad;
+    ctx.fillRect(0, topBank, width, botBank - topBank);
+
+    // Animated current ripples
+    ctx.strokeStyle = 'rgba(182, 224, 238, 0.08)';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 9; i++) {
+      const y = topBank + 24 + (i / 8) * (botBank - topBank - 48);
+      const offset = ((state.time * (38 + i * 7)) % 180);
+      ctx.beginPath();
+      for (let x = -180; x < width + 180; x += 90) {
+        const px = x - offset;
+        ctx.moveTo(px, y);
+        ctx.quadraticCurveTo(px + 22, y - 3, px + 44, y);
+      }
+      ctx.stroke();
+    }
+
+    // Center datum line (subtle cartographic brass dashed line)
+    ctx.save();
+    ctx.setLineDash([8, 10]);
+    ctx.strokeStyle = 'rgba(224, 179, 106, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, centerY);
+    ctx.lineTo(width, centerY);
+    ctx.stroke();
+    ctx.restore();
+
+    // Fjord rocky banks framing the channel
+    ctx.fillStyle = '#09141c';
+    ctx.fillRect(0, topBank - 14, width, 16);
+    ctx.fillRect(0, botBank - 2, width, height - botBank + 4);
+
+    // Subtle ivory waterline highlight
+    ctx.strokeStyle = 'rgba(237, 243, 245, 0.18)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(0, topBank);
+    ctx.lineTo(width, topBank);
+    ctx.moveTo(0, botBank);
+    ctx.lineTo(width, botBank);
+    ctx.stroke();
+
+    // Drifting sea mist bands
+    for (const m of state.mistBands) {
+      const gx = m.x * width;
+      const gy = m.y * height;
+      const gw = m.w * width;
+      const mist = ctx.createRadialGradient(gx + gw * 0.5, gy, 10, gx + gw * 0.5, gy, gw * 0.5);
+      mist.addColorStop(0, `rgba(210, 232, 240, ${m.alpha})`);
+      mist.addColorStop(1, 'rgba(210, 232, 240, 0)');
+      ctx.fillStyle = mist;
+      ctx.fillRect(gx, gy - 45, gw, 90);
+    }
+  }
+
+  function drawGate(gate) {
+    const centerY = getChannelCenterY();
+    const maxHalf = getMaxHalfGap();
+    const span = getCurrentGateSpan(gate);
+    const topY = centerY - span * maxHalf;
+    const botY = centerY + span * maxHalf;
+
+    ctx.save();
+    ctx.globalAlpha = gate.alpha;
+
+    const color =
+      gate.result === 'perfect'
+        ? '#f7d99c'
+        : gate.result === 'good'
+          ? '#7fd8be'
+          : gate.result === 'miss'
+            ? '#e26b5c'
+            : '#d9eef5';
+
+    // Vertical measurement line linking the two fjord buoys
+    ctx.strokeStyle = gate.resolved ? color : 'rgba(217, 238, 245, 0.45)';
+    ctx.lineWidth = gate.resolved ? 2.5 : 1.5;
+    ctx.setLineDash([5, 6]);
+    ctx.beginPath();
+    ctx.moveTo(gate.x, topY);
+    ctx.lineTo(gate.x, botY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Top & bottom cliff/buoy pylons extending to the bank
+    const topBank = centerY - maxHalf - 16;
+    const botBank = centerY + maxHalf + 16;
+    ctx.strokeStyle = 'rgba(13, 30, 41, 0.85)';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(gate.x, topBank);
+    ctx.lineTo(gate.x, topY);
+    ctx.moveTo(gate.x, botBank);
+    ctx.lineTo(gate.x, botY);
+    ctx.stroke();
+
+    // Glowing beacon rings
+    const pulse = 0.75 + 0.25 * Math.sin(state.time * 4.5 + gate.buoyPulse);
+    for (const y of [topY, botY]) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(gate.x, y, 7, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = gate.alpha * 0.45 * pulse;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(gate.x, y, 13 + pulse * 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = gate.alpha;
+    }
+
+    // Span readout in millimeters-style cartographic ticks
+    const reading = Math.round(span * 100);
+    ctx.fillStyle = color;
+    ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${reading}m`, gate.x, centerY - 6);
+
+    ctx.restore();
+  }
+
+  function drawCaliper() {
+    const x = getCaliperX();
+    const centerY = getChannelCenterY();
+    const maxHalf = getMaxHalfGap();
+    const topY = centerY - state.caliperSpan * maxHalf;
+    const botY = centerY + state.caliperSpan * maxHalf;
+
+    // Soft lock flash glow
+    if (state.lockFlash > 0) {
+      ctx.save();
+      ctx.globalAlpha = state.lockFlash * 0.4;
+      ctx.strokeStyle = state.lockFlashColor;
+      ctx.lineWidth = 18 * state.lockFlash;
+      ctx.beginPath();
+      ctx.moveTo(x, topY);
+      ctx.lineTo(x, botY);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Vertical brass spine
+    ctx.strokeStyle = '#e0b36a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x, topY);
+    ctx.lineTo(x, botY);
+    ctx.stroke();
+
+    // Scale ticks along the spine
+    ctx.strokeStyle = 'rgba(247, 217, 156, 0.55)';
+    ctx.lineWidth = 1;
+    const tickCount = 10;
+    for (let i = 1; i < tickCount; i++) {
+      const ty = topY + (i / tickCount) * (botY - topY);
+      const len = i === 5 ? 10 : 5;
+      ctx.beginPath();
+      ctx.moveTo(x - len, ty);
+      ctx.lineTo(x + len, ty);
+      ctx.stroke();
+    }
+
+    // Brass caliper jaws (top and bottom pointers)
+    const drawJaw = (y, dir) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = '#f0c980';
+      ctx.strokeStyle = '#10202b';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-22, dir * 10);
+      ctx.lineTo(22, dir * 10);
+      ctx.lineTo(14, 0);
+      ctx.lineTo(-14, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Center indicator notch
+      ctx.fillStyle = '#fff5dc';
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+
+    drawJaw(topY, -1);
+    drawJaw(botY, 1);
+
+    // Subtle strike-zone bracket around caliper X
+    ctx.strokeStyle = 'rgba(224, 179, 106, 0.2)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x - 130, centerY - maxHalf - 6);
+    ctx.lineTo(x - 130, centerY + maxHalf + 6);
+    ctx.moveTo(x + 130, centerY - maxHalf - 6);
+    ctx.lineTo(x + 130, centerY + maxHalf + 6);
+    ctx.stroke();
+
+    // Live caliper reading badge
+    const reading = Math.round(state.caliperSpan * 100);
+    ctx.fillStyle = '#f7d99c';
+    ctx.font = '800 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(`CAL ${reading}m`, x - 28, centerY + 4);
+  }
+
+  function drawParticlesAndPopups() {
+    for (const p of state.particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const pop of state.popups) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+      ctx.fillStyle = pop.color;
+      ctx.font = '800 14px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(pop.text, pop.x, pop.y);
+      ctx.restore();
+    }
+  }
+
+  function render() {
+    ctx.save();
+    if (state.shake > 0.1) {
+      const sx = (Math.random() - 0.5) * state.shake;
+      const sy = (Math.random() - 0.5) * state.shake;
+      ctx.translate(sx, sy);
+    }
+
+    drawSkyAndMountains();
+    drawWaterChannel();
+    for (const g of state.gates) drawGate(g);
+    drawCaliper();
+    drawParticlesAndPopups();
+
+    ctx.restore();
+  }
+
+  // Main animation loop
+  let lastTs = performance.now();
+  function loop(ts) {
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();

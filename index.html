@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>G1026 Fjord Caliper</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <canvas id="gameCanvas" aria-label="G1026 Fjord Caliper game canvas"></canvas>
+
+    <!-- Minimal top HUD -->
+    <header class="hud" id="hud">
+      <div class="hud-group">
+        <div class="hud-stat">
+          <span class="label">SCORE</span>
+          <span class="value" id="scoreVal">0</span>
+        </div>
+        <div class="hud-stat">
+          <span class="label">BEST</span>
+          <span class="value" id="bestVal">0</span>
+        </div>
+        <div class="hud-stat">
+          <span class="label">COMBO</span>
+          <span class="value accent" id="comboVal">×1</span>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <span class="badge" id="zoneVal">SECTOR 01</span>
+      </div>
+
+      <div class="hud-group right">
+        <div class="integrity" id="integrityPips" aria-label="Integrity">
+          <span class="pip active"></span>
+          <span class="pip active"></span>
+          <span class="pip active"></span>
+        </div>
+        <button class="icon-btn" id="soundBtn" type="button" title="Toggle Sound" aria-label="Toggle Sound">
+          <span id="soundIcon">♪</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Title / Start Overlay -->
+    <section class="overlay" id="startOverlay">
+      <div class="card">
+        <div class="code-tag">G1026</div>
+        <h1>FJORD CALIPER</h1>
+        <p class="subtitle">
+          Align the brass caliper jaws to the exact span of each approaching fjord gate, then lock your reading.
+        </p>
+        <div class="controls-hint">
+          <span><kbd>A</kbd>/<kbd>D</kbd> or <kbd>Mouse</kbd> Adjust Span</span>
+          <span><kbd>SPACE</kbd> or <kbd>Click</kbd> Lock Reading</span>
+        </div>
+        <button class="primary-btn" id="startBtn" type="button">LAUNCH</button>
+      </div>
+    </section>
+
+    <!-- Game Over Overlay -->
+    <section class="overlay hidden" id="overOverlay">
+      <div class="card">
+        <div class="code-tag">LOG COMPLETE</div>
+        <h2 id="overTitle">HULL BREACHED</h2>
+        <div class="summary-grid">
+          <div class="summary-item">
+            <span class="label">FINAL SCORE</span>
+            <span class="value" id="finalScore">0</span>
+          </div>
+          <div class="summary-item">
+            <span class="label">BEST SCORE</span>
+            <span class="value" id="finalBest">0</span>
+          </div>
+          <div class="summary-item">
+            <span class="label">GATES CLEARED</span>
+            <span class="value" id="finalGates">0</span>
+          </div>
+          <div class="summary-item">
+            <span class="label">PERFECT LOCKS</span>
+            <span class="value accent" id="finalPerfects">0</span>
+          </div>
+        </div>
+        <button class="primary-btn" id="retryBtn" type="button">RECALIBRATE</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
