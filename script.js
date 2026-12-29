@@ -166,6 +166,18 @@
     narrow: false,
   };
   let pointerActive = false;
+  let draggingJaws = false;
+  let dragStartY = 0;
+  let dragMoved = false;
+  let lastTickStep = -1;
+
+  function playTickIfNeeded() {
+    const step = Math.round(state.caliperSpan * 20); // every 5m
+    if (step !== lastTickStep && lastTickStep !== -1 && state.mode === 'playing') {
+      playTone(680 + step * 18, 0.028, 'sine', 0.02);
+    }
+    lastTickStep = step;
+  }
 
   function setSpanFromClientY(clientY) {
     const centerY = getChannelCenterY();
@@ -566,14 +578,27 @@
     if (state.mode !== 'playing') return;
     pointerActive = true;
     setSpanFromClientY(e.clientY);
+    if (draggingJaws && Math.abs(e.clientY - dragStartY) > 6) {
+      dragMoved = true;
+    }
   });
 
   canvas.addEventListener('pointerdown', (e) => {
     if (state.mode !== 'playing') return;
     ensureAudio();
     pointerActive = true;
+    draggingJaws = true;
+    dragStartY = e.clientY;
+    dragMoved = false;
     setSpanFromClientY(e.clientY);
-    attemptLock();
+  });
+
+  window.addEventListener('pointerup', () => {
+    if (!draggingJaws) return;
+    draggingJaws = false;
+    if (state.mode === 'playing' && !dragMoved) {
+      attemptLock();
+    }
   });
 
   canvas.addEventListener('wheel', (e) => {
@@ -603,6 +628,7 @@
       // Smooth caliper inertia
       const lerp = pointerActive ? 16 : 12;
       state.caliperSpan += (state.targetSpan - state.caliperSpan) * Math.min(1, dt * lerp);
+      playTickIfNeeded();
     }
 
     // Decay feedback timers
@@ -1051,6 +1077,17 @@
       0.98
     );
 
+    // Live alignment check against nearest approaching gate
+    const cfg = LEVELS[selectedLevel] || LEVELS[1];
+    const nextGate = state.gates.find((g) => !g.resolved);
+    let alignDelta = null;
+    let alignState = 'idle'; // 'idle' | 'perfect' | 'good'
+    if (nextGate && state.mode === 'playing') {
+      alignDelta = Math.abs(state.caliperSpan - getCurrentGateSpan(nextGate));
+      if (alignDelta <= cfg.perfectTol) alignState = 'perfect';
+      else if (alignDelta <= cfg.goodTol) alignState = 'good';
+    }
+
     // Adjustable vernier jaws (upper & lower)
     const drawVernierJaw = (y, dir) => {
       ctx.save();
@@ -1058,8 +1095,8 @@
 
       // Machined sliding collar around the rail
       ctx.fillStyle = '#1d3848';
-      ctx.strokeStyle = '#e0b36a';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = alignState === 'perfect' ? '#f7d99c' : alignState === 'good' ? '#7fd8be' : '#e0b36a';
+      ctx.lineWidth = alignState === 'idle' ? 1.6 : 2.2;
       ctx.beginPath();
       ctx.roundRect(-14, dir * 2 - (dir < 0 ? 18 : 0), 28, 18, 3);
       ctx.fill();
@@ -1077,7 +1114,7 @@
       }
 
       // Extended caliper jaw blade facing the fjord channel
-      ctx.fillStyle = '#f0c980';
+      ctx.fillStyle = alignState === 'perfect' ? '#ffe6a8' : '#f0c980';
       ctx.strokeStyle = '#0c1e29';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -1090,9 +1127,9 @@
       ctx.stroke();
 
       // Frosted tip highlight on the leading edge
-      ctx.fillStyle = '#e9f7ff';
+      ctx.fillStyle = alignState === 'perfect' ? '#fff7df' : alignState === 'good' ? '#a6f0d8' : '#e9f7ff';
       ctx.beginPath();
-      ctx.arc(24, dir * 2, 2.6, 0, Math.PI * 2);
+      ctx.arc(24, dir * 2, alignState === 'idle' ? 2.6 : 3.6, 0, Math.PI * 2);
       ctx.fill();
 
       // Tension LED dot on collar
