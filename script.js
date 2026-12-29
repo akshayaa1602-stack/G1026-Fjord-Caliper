@@ -44,7 +44,7 @@
   const sortRejectBtn = document.getElementById('sortRejectBtn');
 
   const LEVELS = {
-    1: { name: 'CALM SOUND', baseSpeed: 160, drift: 0, perfectTol: 0.075, goodTol: 0.16, spawnBase: 2.35 },
+    1: { name: 'CALM SOUND (TUTORIAL)', baseSpeed: 125, drift: 0, perfectTol: 0.095, goodTol: 0.2, spawnBase: 2.9, tutorial: true },
     2: { name: 'DRIFT ICE', baseSpeed: 195, drift: 0.02, perfectTol: 0.068, goodTol: 0.145, spawnBase: 2.05 },
     3: { name: 'SQUALL CHANNEL', baseSpeed: 225, drift: 0.045, perfectTol: 0.062, goodTol: 0.13, spawnBase: 1.8 },
     4: { name: 'GLACIAL TRENCH', baseSpeed: 255, drift: 0.065, perfectTol: 0.055, goodTol: 0.118, spawnBase: 1.6 },
@@ -765,8 +765,9 @@
       if (berg.x < -0.14) berg.x = 1.12;
     }
 
-    // Moving calving icebergs that encroach on the fjord route
-    if (state.mode === 'playing') {
+    // Moving calving icebergs that encroach on the fjord route (skipped on Level 1 tutorial)
+    const isTutorialLevel = Boolean((LEVELS[selectedLevel] || LEVELS[1]).tutorial);
+    if (state.mode === 'playing' && !isTutorialLevel) {
       state.calveTimer -= dt;
       const calveInterval = Math.max(5.2, 9.5 - selectedLevel * 0.9);
       if (state.calveTimer <= 0 && state.calvingBergs.length < 2) {
@@ -1503,6 +1504,36 @@
     drawCaliper();
     drawSnow();
     drawParticlesAndPopups();
+
+    // Level 1 guided tutorial banner
+    if (state.mode === 'playing' && selectedLevel === 1 && state.gatesCleared < 2) {
+      let msg = 'TUTORIAL 1/3 · Adjust vernier jaws (Mouse / Drag / W-S) to match the part width';
+      if (state.pendingSort) {
+        msg = 'TUTORIAL 3/3 · Sort the locked part: press 1 PERFECT · 2 PASS · 3 REJECT';
+      } else if (state.gatesCleared === 0 && state.gates.some((g) => !g.resolved && Math.abs(g.x - getCaliperX()) < 130)) {
+        msg = 'TUTORIAL 2/3 · Part in strike zone! Press SPACE or Click to lock reading';
+      } else if (state.gatesCleared >= 1) {
+        msg = 'TUTORIAL COMPLETE · Great work! Keep measuring & sorting incoming parts';
+      }
+
+      ctx.save();
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      const tw = ctx.measureText(msg).width;
+      const bx = width * 0.5 - tw * 0.5 - 18;
+      const by = 82;
+      ctx.fillStyle = 'rgba(8, 25, 38, 0.82)';
+      ctx.strokeStyle = 'rgba(247, 217, 156, 0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, tw + 36, 30, 999);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f7d99c';
+      ctx.textAlign = 'center';
+      ctx.fillText(msg, width * 0.5, by + 20);
+      ctx.restore();
+    }
 
     ctx.restore();
   }
