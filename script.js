@@ -45,10 +45,10 @@
   const sortRejectBtn = document.getElementById('sortRejectBtn');
 
   const LEVELS = {
-    1: { name: 'CALM SOUND (TUTORIAL)', baseSpeed: 125, drift: 0, perfectTol: 0.095, goodTol: 0.2, spawnBase: 2.9, tutorial: true },
-    2: { name: 'DRIFT ICE', baseSpeed: 195, drift: 0.02, perfectTol: 0.068, goodTol: 0.145, spawnBase: 2.05 },
-    3: { name: 'SQUALL CHANNEL', baseSpeed: 225, drift: 0.045, perfectTol: 0.062, goodTol: 0.13, spawnBase: 1.8 },
-    4: { name: 'GLACIAL TRENCH', baseSpeed: 255, drift: 0.065, perfectTol: 0.055, goodTol: 0.118, spawnBase: 1.6 },
+    1: { name: 'CALM SOUND (TUTORIAL)', baseSpeed: 125, drift: 0, perfectTol: 0.095, goodTol: 0.2, spawnBase: 2.9, tutorial: true, goal: 5, channelScale: 1.0 },
+    2: { name: 'DRIFT ICE', baseSpeed: 205, drift: 0.032, perfectTol: 0.058, goodTol: 0.125, spawnBase: 1.85, goal: 8, channelScale: 0.86 },
+    3: { name: 'SQUALL CHANNEL', baseSpeed: 225, drift: 0.045, perfectTol: 0.062, goodTol: 0.13, spawnBase: 1.8, goal: 10, channelScale: 0.82 },
+    4: { name: 'GLACIAL TRENCH', baseSpeed: 255, drift: 0.065, perfectTol: 0.055, goodTol: 0.118, spawnBase: 1.6, goal: 12, channelScale: 0.78 },
   };
   let selectedLevel = 1;
 
@@ -208,7 +208,8 @@
   }
 
   function getMaxHalfGap() {
-    return Math.min(height * 0.34, 240);
+    const scale = state.mode === 'playing' ? ((LEVELS[selectedLevel] || LEVELS[1]).channelScale || 1) : 1;
+    return Math.min(height * 0.34, 240) * scale;
   }
 
   function getCaliperX() {
@@ -606,11 +607,12 @@
     };
     setSortDockState(`Sort ${state.pendingSort.partType} (Δ${errorM.toFixed(1)}m): press 1 PERFECT · 2 PASS · 3 REJECT`);
 
-    // Level 1 completion condition: measure & clear 5 parts
-    if (selectedLevel === 1 && state.gatesCleared >= 5) {
+    // Level completion condition: measure & clear target number of parts
+    const levelGoal = cfg.goal || 0;
+    if (levelGoal > 0 && state.gatesCleared >= levelGoal) {
       sfxLockPerfect();
       updateHUD();
-      endGame('LEVEL 01 VICTORY', true);
+      endGame(`LEVEL ${String(selectedLevel).padStart(2, '0')} VICTORY`, true);
       return;
     }
 
@@ -784,8 +786,9 @@
     const isTutorialLevel = Boolean((LEVELS[selectedLevel] || LEVELS[1]).tutorial);
     if (state.mode === 'playing' && !isTutorialLevel) {
       state.calveTimer -= dt;
-      const calveInterval = Math.max(5.2, 9.5 - selectedLevel * 0.9);
-      if (state.calveTimer <= 0 && state.calvingBergs.length < 2) {
+      const calveInterval = Math.max(4.0, 7.6 - selectedLevel * 0.85);
+      const maxBergs = selectedLevel >= 2 ? 3 : 2;
+      if (state.calveTimer <= 0 && state.calvingBergs.length < maxBergs) {
         const fromTop = Math.random() < 0.5;
         state.calvingBergs.push({
           x: width + 90,
