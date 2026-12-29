@@ -159,6 +159,7 @@
     integrity: 3,
     timeLeft: 60,
     gatesCleared: 0,
+    sortedCorrect: 0,
     pendingSort: null, // { expected: 'perfect' | 'good' | 'miss', errorM, partType }
     perfectLocks: 0,
     caliperSpan: 0.42, // normalized fraction of channel half-height (0.14 .. 0.88)
@@ -335,13 +336,21 @@
     state.pendingSort = null;
 
     if (choice === expected) {
+      state.sortedCorrect++;
       const bonus = 50 * state.combo;
       state.score += bonus;
       state.lockFlash = 0.45;
       state.lockFlashColor = '#8de6cb';
       sfxLockGood();
       addPopup(getCaliperX(), getChannelCenterY() - 56, `SORTED +${bonus}`, '#8de6cb');
-      setSortDockState(`✓ Sorted ${partType} correctly (Δ${errorM.toFixed(1)}m) +${bonus}`, 'ok');
+      const goal = (LEVELS[selectedLevel] || LEVELS[1]).goal || 5;
+      setSortDockState(`✓ Sorted ${partType} (${state.sortedCorrect}/${goal}) +${bonus}`, 'ok');
+      if (state.sortedCorrect >= goal) {
+        sfxVictory();
+        updateHUD();
+        endGame(`LEVEL ${String(selectedLevel).padStart(2, '0')} VICTORY`, true);
+        return;
+      }
     } else {
       state.integrity -= 1;
       state.combo = 1;
@@ -464,6 +473,7 @@
     state.integrity = 3;
     state.timeLeft = 60;
     state.gatesCleared = 0;
+    state.sortedCorrect = 0;
     state.pendingSort = null;
     state.perfectLocks = 0;
     state.caliperSpan = 0.48;
@@ -801,25 +811,15 @@
           state.pressure += (baseline - state.pressure) * Math.min(1, dt * 1.85);
         }
 
-        // Prevent exceeding critical redline (hard clamp + safety vent lockout)
+        // Loss condition: pressure reaches critical redline
         if (state.pressure >= 0.96) {
           state.pressure = 0.96;
-          state.pressureLockout = 0.75;
-          state.shake = Math.max(state.shake, 6);
-          playTone(145, 0.24, 'sawtooth', 0.05, 85);
-          spawnParticles(getCaliperX(), getChannelCenterY(), '#e9f7ff', 14);
-          if (selectedLevel >= 2) {
-            state.integrity -= 1;
-            state.combo = 1;
-            addPopup(getCaliperX(), getChannelCenterY() - 48, 'REDLINE VENT! -1 INTEGRITY', '#e26b5c');
-            if (state.integrity <= 0) {
-              updateHUD();
-              endGame('OVER-PRESSURE FAILURE');
-              return;
-            }
-          } else {
-            addPopup(getCaliperX(), getChannelCenterY() - 48, 'REDLINE VENT! EASE JAWS', '#f7d99c');
-          }
+          state.shake = Math.max(state.shake, 10);
+          sfxMiss();
+          spawnParticles(getCaliperX(), getChannelCenterY(), '#e26b5c', 18);
+          updateHUD();
+          endGame('CRITICAL REDLINE EXCEEDED', false);
+          return;
         }
         state.pressure = clamp(state.pressure, 0.08, 0.96);
         state.prevCaliperSpan = state.caliperSpan;
