@@ -167,6 +167,8 @@
     snowflakes: [],
     glacierTop: [],
     glacierBot: [],
+    calvingBergs: [],
+    calveTimer: 4.5,
     spawnTimer: 0,
   };
 
@@ -446,6 +448,8 @@
     state.gates = [];
     state.particles = [];
     state.popups = [];
+    state.calvingBergs = [];
+    state.calveTimer = 4.0;
     state.spawnTimer = 0.35;
 
     spawnGate(0);
@@ -761,6 +765,58 @@
       if (berg.x < -0.14) berg.x = 1.12;
     }
 
+    // Moving calving icebergs that encroach on the fjord route
+    if (state.mode === 'playing') {
+      state.calveTimer -= dt;
+      const calveInterval = Math.max(5.2, 9.5 - selectedLevel * 0.9);
+      if (state.calveTimer <= 0 && state.calvingBergs.length < 2) {
+        const fromTop = Math.random() < 0.5;
+        state.calvingBergs.push({
+          x: width + 90,
+          fromTop,
+          intrusion: 0.14 + Math.random() * 0.16, // grows into channel
+          currentIntrusion: 0.02,
+          w: 58 + Math.random() * 34,
+          speed: 95 + selectedLevel * 18 + (state.sector - 1) * 10,
+          scraped: false,
+          phase: Math.random() * Math.PI * 2,
+        });
+        state.calveTimer = calveInterval;
+        spawnParticles(width - 20, fromTop ? getChannelCenterY() - getMaxHalfGap() : getChannelCenterY() + getMaxHalfGap(), '#dff5ff', 10);
+      }
+
+      const calX = getCaliperX();
+      const centerY = getChannelCenterY();
+      const maxHalf = getMaxHalfGap();
+      const jawTopY = centerY - state.caliperSpan * maxHalf;
+      const jawBotY = centerY + state.caliperSpan * maxHalf;
+
+      for (let i = state.calvingBergs.length - 1; i >= 0; i--) {
+        const cb = state.calvingBergs[i];
+        cb.x -= cb.speed * dt;
+        // Gradually calve farther into the fjord route
+        cb.currentIntrusion += (cb.intrusion - cb.currentIntrusion) * Math.min(1, dt * 1.1);
+
+        // Check if an extended vernier jaw scrapes the calving iceberg
+        if (!cb.scraped && Math.abs(cb.x - calX) < cb.w * 0.5 + 24) {
+          const edgeY = cb.fromTop
+            ? centerY - maxHalf + cb.currentIntrusion * maxHalf * 2
+            : centerY + maxHalf - cb.currentIntrusion * maxHalf * 2;
+          const hit = cb.fromTop ? jawTopY < edgeY : jawBotY > edgeY;
+          if (hit) {
+            cb.scraped = true;
+            state.pressure = Math.min(0.96, state.pressure + 0.16);
+            state.shake = Math.max(state.shake, 6);
+            playTone(155, 0.2, 'sawtooth', 0.05, 90);
+            spawnParticles(calX, edgeY, '#cceafa', 12);
+            addPopup(calX, edgeY + (cb.fromTop ? 18 : -14), 'ICE SCRAPE! +PRESSURE', '#f7d99c');
+          }
+        }
+
+        if (cb.x < -cb.w - 40) state.calvingBergs.splice(i, 1);
+      }
+    }
+
     // Update falling snow
     for (const f of state.snowflakes) {
       f.y += f.vy * dt;
@@ -978,6 +1034,29 @@
       const bx = berg.x * width;
       const by = topBank + berg.lane * chH + Math.sin(state.time * 1.8 + berg.bobPhase) * 3.5;
       drawIceberg(bx, by, berg.w, berg.h, berg.peakShift);
+    }
+
+    // Active calving icebergs encroaching from the glacier shelves
+    for (const cb of state.calvingBergs) {
+      const edgeY = cb.fromTop
+        ? centerY - maxHalf + cb.currentIntrusion * maxHalf * 2
+        : centerY + maxHalf - cb.currentIntrusion * maxHalf * 2;
+      const baseY = cb.fromTop ? topBank : botBank;
+      const near = Math.abs(cb.x - getCaliperX()) < cb.w * 0.5 + 80;
+      ctx.save();
+      ctx.fillStyle = cb.fromTop ? '#d4f0fc' : '#b2ddf0';
+      ctx.strokeStyle = near ? '#f7d99c' : 'rgba(233, 249, 255, 0.7)';
+      ctx.lineWidth = near ? 2.2 : 1.4;
+      ctx.beginPath();
+      ctx.moveTo(cb.x - cb.w * 0.52, baseY);
+      ctx.lineTo(cb.x - cb.w * 0.36, edgeY + (cb.fromTop ? -6 : 6));
+      ctx.lineTo(cb.x + cb.w * 0.08, edgeY);
+      ctx.lineTo(cb.x + cb.w * 0.44, edgeY + (cb.fromTop ? -10 : 10));
+      ctx.lineTo(cb.x + cb.w * 0.52, baseY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Top glacier cliff shelf & snowy overhang
