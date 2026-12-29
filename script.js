@@ -741,23 +741,35 @@
         const lerp = pointerActive ? 16 : 12;
         state.caliperSpan += (state.targetSpan - state.caliperSpan) * Math.min(1, dt * lerp);
 
-        // Build pressure during caliper adjustments; cool when steady
+        // Build pressure during caliper adjustments (higher sensitivity on harder levels)
         const deltaSpan = Math.abs(state.caliperSpan - state.prevCaliperSpan);
         const baseline = 0.14 + (1 - (state.caliperSpan - 0.14) / 0.74) * 0.22;
+        const pressureGain = 1.85 + (selectedLevel - 1) * 0.35;
         if (deltaSpan > 0.001) {
-          state.pressure += deltaSpan * 1.95;
+          state.pressure += deltaSpan * pressureGain;
         } else {
-          state.pressure += (baseline - state.pressure) * Math.min(1, dt * 1.8);
+          state.pressure += (baseline - state.pressure) * Math.min(1, dt * 1.85);
         }
 
         // Prevent exceeding critical redline (hard clamp + safety vent lockout)
         if (state.pressure >= 0.96) {
           state.pressure = 0.96;
           state.pressureLockout = 0.75;
-          state.shake = Math.max(state.shake, 5);
+          state.shake = Math.max(state.shake, 6);
           playTone(145, 0.24, 'sawtooth', 0.05, 85);
           spawnParticles(getCaliperX(), getChannelCenterY(), '#e9f7ff', 14);
-          addPopup(getCaliperX(), getChannelCenterY() - 48, 'REDLINE VENT!', '#e26b5c');
+          if (selectedLevel >= 2) {
+            state.integrity -= 1;
+            state.combo = 1;
+            addPopup(getCaliperX(), getChannelCenterY() - 48, 'REDLINE VENT! -1 INTEGRITY', '#e26b5c');
+            if (state.integrity <= 0) {
+              updateHUD();
+              endGame('OVER-PRESSURE FAILURE');
+              return;
+            }
+          } else {
+            addPopup(getCaliperX(), getChannelCenterY() - 48, 'REDLINE VENT! EASE JAWS', '#f7d99c');
+          }
         }
         state.pressure = clamp(state.pressure, 0.08, 0.96);
         state.prevCaliperSpan = state.caliperSpan;
