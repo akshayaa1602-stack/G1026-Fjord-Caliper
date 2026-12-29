@@ -15,6 +15,11 @@
   const timeVal = document.getElementById('timeVal');
   const overTitle = document.getElementById('overTitle');
   const integrityPips = Array.from(document.querySelectorAll('#integrityPips .pip'));
+  const pauseBtn = document.getElementById('pauseBtn');
+  const pauseOverlay = document.getElementById('pauseOverlay');
+  const resumeBtn = document.getElementById('resumeBtn');
+  const pauseRestartBtn = document.getElementById('pauseRestartBtn');
+  const pauseMenuBtn = document.getElementById('pauseMenuBtn');
   const menuHudBtn = document.getElementById('menuHudBtn');
   const soundBtn = document.getElementById('soundBtn');
   const soundIcon = document.getElementById('soundIcon');
@@ -355,13 +360,26 @@
     updateHUD();
   }
 
+  function togglePause() {
+    if (state.mode === 'playing') {
+      state.mode = 'paused';
+      pauseOverlay.classList.remove('hidden');
+    } else if (state.mode === 'paused') {
+      state.mode = 'playing';
+      pauseOverlay.classList.add('hidden');
+    }
+  }
+
   function openMainMenu() {
     state.mode = 'title';
     state.pendingSort = null;
     state.gates = [];
+    state.calvingBergs = [];
     state.particles = [];
+    state.rings = [];
     state.popups = [];
     sortDock.classList.add('hidden');
+    pauseOverlay.classList.add('hidden');
     showMenuView('main');
     overOverlay.classList.add('hidden');
     startOverlay.classList.remove('hidden');
@@ -456,15 +474,18 @@
     state.shake = 0;
     state.lockFlash = 0;
     state.gates = [];
-    state.particles = [];
-    state.popups = [];
     state.calvingBergs = [];
+    state.particles = [];
+    state.rings = [];
+    state.popups = [];
     state.calveTimer = 4.0;
     state.spawnTimer = 0.35;
+    lastTickStep = -1;
 
     spawnGate(0);
     updateHUD();
     sortDock.classList.remove('hidden');
+    pauseOverlay.classList.add('hidden');
     setSortDockState('Lock a part reading, then sort it into its tolerance bin');
     startOverlay.classList.add('hidden');
     overOverlay.classList.add('hidden');
@@ -648,6 +669,10 @@
   instructionsBtn.addEventListener('click', () => { ensureAudio(); showMenuView('instructions'); });
   instructionsBackBtn.addEventListener('click', () => showMenuView('main'));
   levelsBackBtn.addEventListener('click', () => showMenuView('main'));
+  pauseBtn.addEventListener('click', togglePause);
+  resumeBtn.addEventListener('click', togglePause);
+  pauseRestartBtn.addEventListener('click', startGame);
+  pauseMenuBtn.addEventListener('click', openMainMenu);
   menuHudBtn.addEventListener('click', openMainMenu);
   overMenuBtn.addEventListener('click', openMainMenu);
   nextLevelBtn.addEventListener('click', () => {
@@ -665,6 +690,11 @@
   });
 
   window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyP' || e.code === 'Escape') {
+      if (state.mode === 'playing' || state.mode === 'paused') {
+        togglePause();
+      }
+    }
     if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'ArrowRight' || e.code === 'KeyD') {
       keys.widen = true;
     }
@@ -689,6 +719,11 @@
   });
 
   window.addEventListener('keyup', (e) => {
+    if (e.code === 'KeyP' || e.code === 'Escape') {
+      if (state.mode === 'playing' || state.mode === 'paused') {
+        togglePause();
+      }
+    }
     if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'ArrowRight' || e.code === 'KeyD') {
       keys.widen = false;
     }
@@ -1607,8 +1642,10 @@
   function loop(ts) {
     const dt = Math.min(0.05, (ts - lastTs) / 1000);
     lastTs = ts;
-    update(dt);
-    if (state.mode === 'playing') updateHUD();
+    if (state.mode !== 'paused') {
+      update(dt);
+      if (state.mode === 'playing') updateHUD();
+    }
     render();
     requestAnimationFrame(loop);
   }
