@@ -10,13 +10,35 @@
   const comboVal = document.getElementById('comboVal');
   const zoneVal = document.getElementById('zoneVal');
   const integrityPips = Array.from(document.querySelectorAll('#integrityPips .pip'));
+  const menuHudBtn = document.getElementById('menuHudBtn');
   const soundBtn = document.getElementById('soundBtn');
   const soundIcon = document.getElementById('soundIcon');
 
   const startOverlay = document.getElementById('startOverlay');
-  const overOverlay = document.getElementById('overOverlay');
+  const mainMenuView = document.getElementById('mainMenuView');
+  const instructionsView = document.getElementById('instructionsView');
+  const levelsView = document.getElementById('levelsView');
+  const selectedLevelPill = document.getElementById('selectedLevelPill');
+  const levelCards = Array.from(document.querySelectorAll('.level-card'));
+
   const startBtn = document.getElementById('startBtn');
+  const levelsBtn = document.getElementById('levelsBtn');
+  const instructionsBtn = document.getElementById('instructionsBtn');
+  const instructionsBackBtn = document.getElementById('instructionsBackBtn');
+  const levelsBackBtn = document.getElementById('levelsBackBtn');
+  const launchLevelBtn = document.getElementById('launchLevelBtn');
+
+  const overOverlay = document.getElementById('overOverlay');
+  const overMenuBtn = document.getElementById('overMenuBtn');
   const retryBtn = document.getElementById('retryBtn');
+
+  const LEVELS = {
+    1: { name: 'CALM SOUND', baseSpeed: 160, drift: 0, perfectTol: 0.075, goodTol: 0.16, spawnBase: 2.35 },
+    2: { name: 'DRIFT ICE', baseSpeed: 195, drift: 0.02, perfectTol: 0.068, goodTol: 0.145, spawnBase: 2.05 },
+    3: { name: 'SQUALL CHANNEL', baseSpeed: 225, drift: 0.045, perfectTol: 0.062, goodTol: 0.13, spawnBase: 1.8 },
+    4: { name: 'GLACIAL TRENCH', baseSpeed: 255, drift: 0.065, perfectTol: 0.055, goodTol: 0.118, spawnBase: 1.6 },
+  };
+  let selectedLevel = 1;
 
   const finalScore = document.getElementById('finalScore');
   const finalBest = document.getElementById('finalBest');
@@ -197,12 +219,38 @@
   }
   initScenery();
 
+  function showMenuView(view) {
+    mainMenuView.classList.toggle('hidden', view !== 'main');
+    instructionsView.classList.toggle('hidden', view !== 'instructions');
+    levelsView.classList.toggle('hidden', view !== 'levels');
+  }
+
+  function openMainMenu() {
+    state.mode = 'title';
+    state.gates = [];
+    state.particles = [];
+    state.popups = [];
+    showMenuView('main');
+    overOverlay.classList.add('hidden');
+    startOverlay.classList.remove('hidden');
+  }
+
+  function selectLevel(levelNum) {
+    selectedLevel = Number(levelNum) || 1;
+    const cfg = LEVELS[selectedLevel];
+    selectedLevelPill.textContent = `LEVEL ${String(selectedLevel).padStart(2, '0')} · ${cfg.name}`;
+    levelCards.forEach((card) => {
+      card.classList.toggle('selected', Number(card.dataset.level) === selectedLevel);
+    });
+    playTone(420 + selectedLevel * 55, 0.08, 'triangle', 0.05);
+  }
+
   function spawnGate(offsetX = 0) {
-    const sectorSpeed = 165 + (state.sector - 1) * 28;
+    const cfg = LEVELS[selectedLevel] || LEVELS[1];
+    const sectorSpeed = cfg.baseSpeed + (state.sector - 1) * 24;
     const prevGate = state.gates[state.gates.length - 1];
     let span = 0.18 + Math.random() * 0.64;
     if (prevGate) {
-      // Ensure varied yet fair jumps between consecutive gates
       let tries = 0;
       while (Math.abs(span - prevGate.span) < 0.12 && tries < 6) {
         span = 0.18 + Math.random() * 0.64;
@@ -215,9 +263,9 @@
       span,
       speed: sectorSpeed,
       resolved: false,
-      result: null, // 'perfect' | 'good' | 'miss'
+      result: null,
       driftPhase: Math.random() * Math.PI * 2,
-      driftAmp: state.sector >= 3 ? Math.min(0.055, (state.sector - 2) * 0.018) : 0,
+      driftAmp: Math.min(0.08, cfg.drift + (state.sector >= 3 ? (state.sector - 2) * 0.012 : 0)),
       buoyPulse: Math.random() * Math.PI * 2,
       alpha: 1,
     });
@@ -339,7 +387,8 @@
 
     candidate.resolved = true;
 
-    if (spanError <= 0.065) {
+    const cfg = LEVELS[selectedLevel] || LEVELS[1];
+    if (spanError <= cfg.perfectTol) {
       // PERFECT
       candidate.result = 'perfect';
       state.perfectLocks++;
@@ -353,7 +402,7 @@
       spawnParticles(candidate.x, topY, '#f7d99c', 12);
       spawnParticles(candidate.x, botY, '#f7d99c', 12);
       addPopup(candidate.x, centerY - 26, `PERFECT +${pts}`, '#f7d99c');
-    } else if (spanError <= 0.14) {
+    } else if (spanError <= cfg.goodTol) {
       // GOOD
       candidate.result = 'good';
       state.gatesCleared++;
@@ -395,6 +444,19 @@
   // Event listeners
   startBtn.addEventListener('click', startGame);
   retryBtn.addEventListener('click', startGame);
+  launchLevelBtn.addEventListener('click', startGame);
+  levelsBtn.addEventListener('click', () => { ensureAudio(); showMenuView('levels'); });
+  instructionsBtn.addEventListener('click', () => { ensureAudio(); showMenuView('instructions'); });
+  instructionsBackBtn.addEventListener('click', () => showMenuView('main'));
+  levelsBackBtn.addEventListener('click', () => showMenuView('main'));
+  menuHudBtn.addEventListener('click', openMainMenu);
+  overMenuBtn.addEventListener('click', openMainMenu);
+  levelCards.forEach((card) => {
+    card.addEventListener('click', () => {
+      ensureAudio();
+      selectLevel(card.dataset.level);
+    });
+  });
 
   window.addEventListener('keydown', (e) => {
     if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'ArrowRight' || e.code === 'KeyD') {
@@ -479,7 +541,8 @@
 
     if (state.mode === 'playing') {
       const caliperX = getCaliperX();
-      const spawnInterval = Math.max(1.35, 2.35 - (state.sector - 1) * 0.14);
+      const cfg = LEVELS[selectedLevel] || LEVELS[1];
+      const spawnInterval = Math.max(1.25, cfg.spawnBase - (state.sector - 1) * 0.12);
       state.spawnTimer -= dt;
       if (state.spawnTimer <= 0) {
         spawnGate(0);

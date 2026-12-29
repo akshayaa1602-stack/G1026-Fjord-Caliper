@@ -37,31 +37,114 @@
           <span class="pip active"></span>
           <span class="pip active"></span>
         </div>
+        <button class="icon-btn" id="menuHudBtn" type="button" title="Main Menu" aria-label="Main Menu">☰</button>
         <button class="icon-btn" id="soundBtn" type="button" title="Toggle Sound" aria-label="Toggle Sound">
           <span id="soundIcon">♪</span>
         </button>
       </div>
     </header>
 
-    <!-- Title / Start Overlay -->
-    <section class="overlay" id="startOverlay">
-      <div class="card">
-        <div class="code-tag">G1026</div>
-        <h1>FJORD CALIPER</h1>
-        <p class="subtitle">
-          Align the brass caliper jaws to the exact span of each approaching fjord gate, then lock your reading.
-        </p>
-        <div class="controls-hint">
-          <span><kbd>A</kbd>/<kbd>D</kbd> or <kbd>Mouse</kbd> Adjust Span</span>
-          <span><kbd>SPACE</kbd> or <kbd>Click</kbd> Lock Reading</span>
+    <!-- Main Menu Overlay (Icy Fjord) -->
+    <section class="overlay menu-overlay" id="startOverlay">
+      <div class="menu-panel" id="mainMenuView">
+        <div class="crest">
+          <span class="crest-line"></span>
+          <span class="code-tag">G1026</span>
+          <span class="crest-line"></span>
         </div>
-        <button class="primary-btn" id="startBtn" type="button">LAUNCH</button>
+        <h1 class="fjord-title">FJORD<br /><span>CALIPER</span></h1>
+        <p class="subtitle">
+          Precision ice-channel navigation across frozen Nordic straits.
+        </p>
+
+        <div class="selected-level-pill" id="selectedLevelPill">
+          LEVEL 01 · CALM SOUND
+        </div>
+
+        <div class="menu-buttons">
+          <button class="primary-btn" id="startBtn" type="button">START</button>
+          <div class="menu-row">
+            <button class="secondary-btn" id="levelsBtn" type="button">LEVELS</button>
+            <button class="secondary-btn" id="instructionsBtn" type="button">INSTRUCTIONS</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Instructions Sub-panel -->
+      <div class="menu-panel sub-panel hidden" id="instructionsView">
+        <div class="code-tag">FIELD MANUAL</div>
+        <h2>HOW TO PLAY</h2>
+        <ul class="instruction-list">
+          <li>
+            <span class="step-num">01</span>
+            <span><strong>Adjust the Caliper:</strong> Move your <kbd>Mouse</kbd>, scroll the wheel, or use <kbd>W</kbd>/<kbd>S</kbd>, <kbd>A</kbd>/<kbd>D</kbd>, or Arrow keys to widen or narrow the brass jaws.</span>
+          </li>
+          <li>
+            <span class="step-num">02</span>
+            <span><strong>Match the Gate:</strong> Each approaching fjord gate shows a vertical gap between two glowing ice buoys. Match your caliper span to that gap.</span>
+          </li>
+          <li>
+            <span class="step-num">03</span>
+            <span><strong>Lock Reading:</strong> Press <kbd>SPACE</kbd> or <kbd>Click</kbd>/<kbd>Tap</kbd> while the gate is inside the strike bracket to stamp your reading.</span>
+          </li>
+          <li>
+            <span class="step-num">04</span>
+            <span><strong>Stay Intact:</strong> <em>Perfect</em> locks boost your combo up to ×8. Misaligned or missed gates cost 1 of 3 integrity diamonds.</span>
+          </li>
+        </ul>
+        <div class="menu-buttons">
+          <button class="secondary-btn" id="instructionsBackBtn" type="button">BACK TO MENU</button>
+        </div>
+      </div>
+
+      <!-- Level Selection Sub-panel -->
+      <div class="menu-panel sub-panel hidden" id="levelsView">
+        <div class="code-tag">CHARTED STRAITS</div>
+        <h2>SELECT LEVEL</h2>
+        <div class="level-grid" id="levelGrid">
+          <button class="level-card selected" type="button" data-level="1">
+            <div class="level-head">
+              <span class="level-num">01</span>
+              <span class="level-diff easy">CALM</span>
+            </div>
+            <div class="level-name">Calm Sound</div>
+            <div class="level-meta">Steady gates · Wide tolerance</div>
+          </button>
+          <button class="level-card" type="button" data-level="2">
+            <div class="level-head">
+              <span class="level-num">02</span>
+              <span class="level-diff med">MODERATE</span>
+            </div>
+            <div class="level-name">Drift Ice</div>
+            <div class="level-meta">Faster current · Tighter gates</div>
+          </button>
+          <button class="level-card" type="button" data-level="3">
+            <div class="level-head">
+              <span class="level-num">03</span>
+              <span class="level-diff hard">SQUALL</span>
+            </div>
+            <div class="level-name">Squall Channel</div>
+            <div class="level-meta">Shifting buoys · Rapid flow</div>
+          </button>
+          <button class="level-card" type="button" data-level="4">
+            <div class="level-head">
+              <span class="level-num">04</span>
+              <span class="level-diff expert">GLACIAL</span>
+            </div>
+            <div class="level-name">Glacial Trench</div>
+            <div class="level-meta">Heavy drift · Precision lock</div>
+          </button>
+        </div>
+        <div class="menu-row">
+          <button class="secondary-btn" id="levelsBackBtn" type="button">BACK</button>
+          <button class="primary-btn" id="launchLevelBtn" type="button">PLAY LEVEL</button>
+        </div>
       </div>
     </section>
 
     <!-- Game Over Overlay -->
     <section class="overlay hidden" id="overOverlay">
-      <div class="card">
+      <div class="menu-panel">
         <div class="code-tag">LOG COMPLETE</div>
         <h2 id="overTitle">HULL BREACHED</h2>
         <div class="summary-grid">
@@ -82,7 +165,10 @@
             <span class="value accent" id="finalPerfects">0</span>
           </div>
         </div>
-        <button class="primary-btn" id="retryBtn" type="button">RECALIBRATE</button>
+        <div class="menu-row">
+          <button class="secondary-btn" id="overMenuBtn" type="button">MAIN MENU</button>
+          <button class="primary-btn" id="retryBtn" type="button">RECALIBRATE</button>
+        </div>
       </div>
     </section>
   </div>
