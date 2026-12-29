@@ -9,6 +9,11 @@
   const bestVal = document.getElementById('bestVal');
   const comboVal = document.getElementById('comboVal');
   const zoneVal = document.getElementById('zoneVal');
+  const partWidthVal = document.getElementById('partWidthVal');
+  const tolVal = document.getElementById('tolVal');
+  const pressureVal = document.getElementById('pressureVal');
+  const timeVal = document.getElementById('timeVal');
+  const overTitle = document.getElementById('overTitle');
   const integrityPips = Array.from(document.querySelectorAll('#integrityPips .pip'));
   const menuHudBtn = document.getElementById('menuHudBtn');
   const soundBtn = document.getElementById('soundBtn');
@@ -133,6 +138,7 @@
     combo: 1,
     sector: 1,
     integrity: 3,
+    timeLeft: 60,
     gatesCleared: 0,
     perfectLocks: 0,
     caliperSpan: 0.42, // normalized fraction of channel half-height (0.14 .. 0.88)
@@ -321,10 +327,29 @@
   }
 
   function updateHUD() {
+    const cfg = LEVELS[selectedLevel] || LEVELS[1];
     scoreVal.textContent = state.score;
     bestVal.textContent = bestScore;
     comboVal.textContent = `×${state.combo}`;
-    zoneVal.textContent = `SECTOR ${String(state.sector).padStart(2, '0')}`;
+    zoneVal.textContent = `${String(selectedLevel).padStart(2, '0')}·S${state.sector}`;
+    tolVal.textContent = `±${(cfg.perfectTol * 100).toFixed(1)}m`;
+
+    const secs = Math.max(0, Math.ceil(state.timeLeft));
+    timeVal.textContent = `${secs}s`;
+    timeVal.classList.toggle('warn', state.mode === 'playing' && secs <= 10);
+
+    // Nearest unresolved gate width
+    const nextGate = state.gates.find((g) => !g.resolved);
+    if (nextGate) {
+      partWidthVal.textContent = `${Math.round(getCurrentGateSpan(nextGate) * 100)}m`;
+    } else {
+      partWidthVal.textContent = '--m';
+    }
+
+    const clampTension = 1 - (state.caliperSpan - 0.14) / (0.88 - 0.14);
+    const kpa = Math.round(120 + clamp(clampTension * 0.85, 0.04, 0.98) * 460);
+    pressureVal.textContent = `${kpa} kPa`;
+
     integrityPips.forEach((pip, idx) => {
       pip.classList.toggle('active', idx < state.integrity);
     });
@@ -338,6 +363,7 @@
     state.combo = 1;
     state.sector = 1;
     state.integrity = 3;
+    state.timeLeft = 60;
     state.gatesCleared = 0;
     state.perfectLocks = 0;
     state.caliperSpan = 0.48;
@@ -355,12 +381,13 @@
     overOverlay.classList.add('hidden');
   }
 
-  function endGame() {
+  function endGame(reason = 'HULL BREACHED') {
     state.mode = 'gameover';
     if (state.score > bestScore) {
       bestScore = state.score;
       localStorage.setItem(BEST_KEY, String(bestScore));
     }
+    overTitle.textContent = reason;
     updateHUD();
     finalScore.textContent = state.score;
     finalBest.textContent = bestScore;
@@ -607,6 +634,12 @@
     }
 
     if (state.mode === 'playing') {
+      state.timeLeft = Math.max(0, state.timeLeft - dt);
+      if (state.timeLeft <= 0) {
+        endGame('TIME EXPIRED');
+        return;
+      }
+
       const caliperX = getCaliperX();
       const cfg = LEVELS[selectedLevel] || LEVELS[1];
       const spawnInterval = Math.max(1.25, cfg.spawnBase - (state.sector - 1) * 0.12);
@@ -1193,6 +1226,7 @@
     const dt = Math.min(0.05, (ts - lastTs) / 1000);
     lastTs = ts;
     update(dt);
+    if (state.mode === 'playing') updateHUD();
     render();
     requestAnimationFrame(loop);
   }

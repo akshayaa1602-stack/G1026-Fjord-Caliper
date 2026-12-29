@@ -97,15 +97,52 @@ body {
   color: var(--brass-bright);
 }
 
-.badge {
-  padding: 5px 13px;
-  border: 1px solid var(--ice-border);
+.hud-telemetry {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 16px;
   border-radius: 999px;
-  background: rgba(10, 29, 43, 0.62);
-  color: var(--ice-soft);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
+  border: 1px solid var(--ice-border);
+  background: rgba(8, 25, 38, 0.72);
+  backdrop-filter: blur(4px);
+}
+
+.tele-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 68px;
+}
+
+.tele-val {
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ice-bright);
+  line-height: 1.1;
+}
+
+.tele-val.accent {
+  color: var(--brass-bright);
+}
+
+.tele-val.warn {
+  color: var(--danger);
+}
+
+@media (max-width: 900px) {
+  .hud-telemetry {
+    gap: 10px;
+    padding: 5px 10px;
+  }
+  .tele-item {
+    min-width: 52px;
+  }
+  .tele-val {
+    font-size: 11px;
+  }
 }
 
 .integrity {

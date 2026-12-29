@@ -14,6 +14,10 @@
     <header class="hud" id="hud">
       <div class="hud-group">
         <div class="hud-stat">
+          <span class="label">LEVEL</span>
+          <span class="value" id="zoneVal">01</span>
+        </div>
+        <div class="hud-stat">
           <span class="label">SCORE</span>
           <span class="value" id="scoreVal">0</span>
         </div>
@@ -27,8 +31,23 @@
         </div>
       </div>
 
-      <div class="hud-center">
-        <span class="badge" id="zoneVal">SECTOR 01</span>
+      <div class="hud-center hud-telemetry">
+        <div class="tele-item">
+          <span class="label">PART WIDTH</span>
+          <span class="tele-val" id="partWidthVal">--m</span>
+        </div>
+        <div class="tele-item">
+          <span class="label">TOLERANCE</span>
+          <span class="tele-val" id="tolVal">±7.5m</span>
+        </div>
+        <div class="tele-item">
+          <span class="label">PRESSURE</span>
+          <span class="tele-val" id="pressureVal">120 kPa</span>
+        </div>
+        <div class="tele-item time-item">
+          <span class="label">TIME LEFT</span>
+          <span class="tele-val accent" id="timeVal">60s</span>
+        </div>
       </div>
 
       <div class="hud-group right">
