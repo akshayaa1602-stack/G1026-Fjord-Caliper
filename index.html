@@ -63,6 +63,22 @@
       </div>
     </header>
 
+    <!-- Bottom Sorting Dock -->
+    <footer class="sort-dock hidden" id="sortDock" aria-label="Part sorting controls">
+      <div class="sort-status" id="sortStatus">Lock a part reading, then sort it into its tolerance bin</div>
+      <div class="sort-buttons">
+        <button class="sort-btn perfect" id="sortPerfectBtn" type="button" disabled>
+          <span class="sort-key">1</span> PERFECT
+        </button>
+        <button class="sort-btn pass" id="sortPassBtn" type="button" disabled>
+          <span class="sort-key">2</span> PASS
+        </button>
+        <button class="sort-btn reject" id="sortRejectBtn" type="button" disabled>
+          <span class="sort-key">3</span> REJECT
+        </button>
+      </div>
+    </footer>
+
     <!-- Main Menu Overlay (Icy Fjord) -->
     <section class="overlay menu-overlay" id="startOverlay">
       <div class="menu-panel" id="mainMenuView">

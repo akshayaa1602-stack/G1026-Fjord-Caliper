@@ -37,6 +37,12 @@
   const overMenuBtn = document.getElementById('overMenuBtn');
   const retryBtn = document.getElementById('retryBtn');
 
+  const sortDock = document.getElementById('sortDock');
+  const sortStatus = document.getElementById('sortStatus');
+  const sortPerfectBtn = document.getElementById('sortPerfectBtn');
+  const sortPassBtn = document.getElementById('sortPassBtn');
+  const sortRejectBtn = document.getElementById('sortRejectBtn');
+
   const LEVELS = {
     1: { name: 'CALM SOUND', baseSpeed: 160, drift: 0, perfectTol: 0.075, goodTol: 0.16, spawnBase: 2.35 },
     2: { name: 'DRIFT ICE', baseSpeed: 195, drift: 0.02, perfectTol: 0.068, goodTol: 0.145, spawnBase: 2.05 },
@@ -140,6 +146,7 @@
     integrity: 3,
     timeLeft: 60,
     gatesCleared: 0,
+    pendingSort: null, // { expected: 'perfect' | 'good' | 'miss', errorM, partType }
     perfectLocks: 0,
     caliperSpan: 0.42, // normalized fraction of channel half-height (0.14 .. 0.88)
     targetSpan: 0.42,
@@ -292,11 +299,54 @@
     levelsView.classList.toggle('hidden', view !== 'levels');
   }
 
+  function setSortDockState(text, mode = '') {
+    sortStatus.textContent = text;
+    sortStatus.className = `sort-status${mode ? ' ' + mode : ''}`;
+    const enabled = Boolean(state.pendingSort && state.mode === 'playing');
+    sortPerfectBtn.disabled = !enabled;
+    sortPassBtn.disabled = !enabled;
+    sortRejectBtn.disabled = !enabled;
+  }
+
+  function handleSortChoice(choice) {
+    if (!state.pendingSort || state.mode !== 'playing') return;
+    ensureAudio();
+    const { expected, partType, errorM } = state.pendingSort;
+    state.pendingSort = null;
+
+    if (choice === expected) {
+      const bonus = 50 * state.combo;
+      state.score += bonus;
+      state.lockFlash = 0.45;
+      state.lockFlashColor = '#8de6cb';
+      sfxLockGood();
+      addPopup(getCaliperX(), getChannelCenterY() - 56, `SORTED +${bonus}`, '#8de6cb');
+      setSortDockState(`✓ Sorted ${partType} correctly (Δ${errorM.toFixed(1)}m) +${bonus}`, 'ok');
+    } else {
+      state.integrity -= 1;
+      state.combo = 1;
+      state.shake = 8;
+      state.lockFlash = 0.5;
+      state.lockFlashColor = '#e26b5c';
+      sfxMiss();
+      addPopup(getCaliperX(), getChannelCenterY() - 56, 'WRONG BIN', '#e26b5c');
+      setSortDockState(`✕ Mis-sorted ${partType}! Expected ${expected.toUpperCase()}`, 'err');
+      if (state.integrity <= 0) {
+        updateHUD();
+        endGame('HULL BREACHED');
+        return;
+      }
+    }
+    updateHUD();
+  }
+
   function openMainMenu() {
     state.mode = 'title';
+    state.pendingSort = null;
     state.gates = [];
     state.particles = [];
     state.popups = [];
+    sortDock.classList.add('hidden');
     showMenuView('main');
     overOverlay.classList.add('hidden');
     startOverlay.classList.remove('hidden');
@@ -381,6 +431,7 @@
     state.integrity = 3;
     state.timeLeft = 60;
     state.gatesCleared = 0;
+    state.pendingSort = null;
     state.perfectLocks = 0;
     state.caliperSpan = 0.48;
     state.targetSpan = 0.48;
@@ -393,12 +444,16 @@
 
     spawnGate(0);
     updateHUD();
+    sortDock.classList.remove('hidden');
+    setSortDockState('Lock a part reading, then sort it into its tolerance bin');
     startOverlay.classList.add('hidden');
     overOverlay.classList.add('hidden');
   }
 
   function endGame(reason = 'HULL BREACHED') {
     state.mode = 'gameover';
+    state.pendingSort = null;
+    sortDock.classList.add('hidden');
     if (state.score > bestScore) {
       bestScore = state.score;
       localStorage.setItem(BEST_KEY, String(bestScore));
@@ -530,6 +585,14 @@
       }
     }
 
+    // Queue the locked part for sorting
+    state.pendingSort = {
+      expected: candidate.result,
+      partType: candidate.partType || 'ICE BLOCK',
+      errorM,
+    };
+    setSortDockState(`Sort ${state.pendingSort.partType} (Δ${errorM.toFixed(1)}m): press 1 PERFECT · 2 PASS · 3 REJECT`);
+
     // Advance sector every 5 cleared gates
     state.sector = 1 + Math.floor(state.gatesCleared / 5);
     if (state.score > bestScore) {
@@ -549,6 +612,9 @@
   levelsBackBtn.addEventListener('click', () => showMenuView('main'));
   menuHudBtn.addEventListener('click', openMainMenu);
   overMenuBtn.addEventListener('click', openMainMenu);
+  sortPerfectBtn.addEventListener('click', () => handleSortChoice('perfect'));
+  sortPassBtn.addEventListener('click', () => handleSortChoice('good'));
+  sortRejectBtn.addEventListener('click', () => handleSortChoice('miss'));
   levelCards.forEach((card) => {
     card.addEventListener('click', () => {
       ensureAudio();
@@ -562,6 +628,11 @@
     }
     if (e.code === 'ArrowDown' || e.code === 'KeyS' || e.code === 'ArrowLeft' || e.code === 'KeyA') {
       keys.narrow = true;
+    }
+    if (state.mode === 'playing' && state.pendingSort) {
+      if (e.code === 'Digit1') handleSortChoice('perfect');
+      if (e.code === 'Digit2') handleSortChoice('good');
+      if (e.code === 'Digit3') handleSortChoice('miss');
     }
     if (e.code === 'Space' || e.code === 'Enter') {
       e.preventDefault();
