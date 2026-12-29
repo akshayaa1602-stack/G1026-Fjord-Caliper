@@ -480,6 +480,12 @@
     candidate.resolved = true;
 
     const cfg = LEVELS[selectedLevel] || LEVELS[1];
+    const measuredM = state.caliperSpan * 100;
+    const targetM = actualSpan * 100;
+    const errorM = Math.abs(measuredM - targetM);
+    const perfectTolM = cfg.perfectTol * 100;
+    const goodTolM = cfg.goodTol * 100;
+
     if (spanError <= cfg.perfectTol) {
       // PERFECT
       candidate.result = 'perfect';
@@ -493,7 +499,7 @@
       sfxLockPerfect();
       spawnParticles(candidate.x, topY, '#f7d99c', 12);
       spawnParticles(candidate.x, botY, '#f7d99c', 12);
-      addPopup(candidate.x, centerY - 26, `PERFECT +${pts}`, '#f7d99c');
+      addPopup(candidate.x, centerY - 30, `PERFECT +${pts} · Δ${errorM.toFixed(1)}m ≤ ±${perfectTolM.toFixed(1)}m`, '#f7d99c');
     } else if (spanError <= cfg.goodTol) {
       // GOOD
       candidate.result = 'good';
@@ -505,7 +511,7 @@
       sfxLockGood();
       spawnParticles(candidate.x, topY, '#7fd8be', 8);
       spawnParticles(candidate.x, botY, '#7fd8be', 8);
-      addPopup(candidate.x, centerY - 26, `LOCKED +${pts}`, '#7fd8be');
+      addPopup(candidate.x, centerY - 30, `PASS +${pts} · Δ${errorM.toFixed(1)}m ≤ ±${goodTolM.toFixed(1)}m`, '#7fd8be');
     } else {
       // MISS
       candidate.result = 'miss';
@@ -516,7 +522,7 @@
       state.lockFlashColor = '#e26b5c';
       sfxMiss();
       spawnParticles(candidate.x, centerY, '#e26b5c', 14);
-      addPopup(candidate.x, centerY - 26, 'MISALIGNED', '#e26b5c');
+      addPopup(candidate.x, centerY - 30, `FAIL · Δ${errorM.toFixed(1)}m > ±${goodTolM.toFixed(1)}m`, '#e26b5c');
       if (state.integrity <= 0) {
         updateHUD();
         endGame();
