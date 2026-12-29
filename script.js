@@ -325,10 +325,14 @@
       }
     }
     const x = width + 110 + offsetX;
+    const partTypes = ['ICE BLOCK', 'FLOE SLAB', 'GLACIER CORE', 'RIDGE BEAM'];
+    const partType = partTypes[Math.floor(Math.random() * partTypes.length)];
     state.gates.push({
       x,
+      w: 38 + Math.round(Math.random() * 20), // horizontal thickness of the incoming part
       span,
       speed: sectorSpeed,
+      partType,
       resolved: false,
       result: null,
       driftPhase: Math.random() * Math.PI * 2,
@@ -937,6 +941,9 @@
     const span = getCurrentGateSpan(gate);
     const topY = centerY - span * maxHalf;
     const botY = centerY + span * maxHalf;
+    const partH = botY - topY;
+    const partW = gate.w || 46;
+    const inStrikeZone = !gate.resolved && Math.abs(gate.x - getCaliperX()) < 130;
 
     ctx.save();
     ctx.globalAlpha = gate.alpha;
@@ -948,53 +955,69 @@
           ? '#7fd8be'
           : gate.result === 'miss'
             ? '#e26b5c'
-            : '#d9eef5';
+            : inStrikeZone
+              ? '#e9f7ff'
+              : '#9ad0e6';
 
-    // Vertical measurement line linking the two fjord buoys
-    ctx.strokeStyle = gate.resolved ? color : 'rgba(217, 238, 245, 0.45)';
-    ctx.lineWidth = gate.resolved ? 2.5 : 1.5;
-    ctx.setLineDash([5, 6]);
+    // Solid faceted icy part floating between the jaws
+    const partGrad = ctx.createLinearGradient(gate.x - partW * 0.5, topY, gate.x + partW * 0.5, botY);
+    if (gate.resolved) {
+      partGrad.addColorStop(0, `${color}55`);
+      partGrad.addColorStop(1, `${color}22`);
+    } else {
+      partGrad.addColorStop(0, 'rgba(223, 245, 255, 0.85)');
+      partGrad.addColorStop(0.5, 'rgba(128, 198, 224, 0.72)');
+      partGrad.addColorStop(1, 'rgba(56, 128, 158, 0.82)');
+    }
+
+    ctx.fillStyle = partGrad;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = inStrikeZone ? 2.4 : 1.5;
     ctx.beginPath();
-    ctx.moveTo(gate.x, topY);
-    ctx.lineTo(gate.x, botY);
+    ctx.roundRect(gate.x - partW * 0.5, topY, partW, partH, 6);
+    ctx.fill();
     ctx.stroke();
-    ctx.setLineDash([]);
 
-    // Top & bottom cliff/buoy pylons extending to the bank
-    const topBank = centerY - maxHalf - 16;
-    const botBank = centerY + maxHalf + 16;
-    ctx.strokeStyle = 'rgba(13, 30, 41, 0.85)';
-    ctx.lineWidth = 10;
+    // Subtle crystalline diagonal facet sheen inside the part
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(gate.x, topBank);
-    ctx.lineTo(gate.x, topY);
-    ctx.moveTo(gate.x, botBank);
-    ctx.lineTo(gate.x, botY);
+    ctx.moveTo(gate.x - partW * 0.3, topY + 12);
+    ctx.lineTo(gate.x + partW * 0.3, topY + partH * 0.35);
+    ctx.moveTo(gate.x - partW * 0.25, botY - partH * 0.3);
+    ctx.lineTo(gate.x + partW * 0.25, botY - 12);
     ctx.stroke();
 
-    // Glowing beacon rings
+    // Top & bottom contact plates where the vernier jaws clamp
     const pulse = 0.75 + 0.25 * Math.sin(state.time * 4.5 + gate.buoyPulse);
     for (const y of [topY, botY]) {
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(gate.x, y, 7, 0, Math.PI * 2);
+      ctx.roundRect(gate.x - partW * 0.38, y - 3.5, partW * 0.76, 7, 3);
       ctx.fill();
 
-      ctx.strokeStyle = color;
-      ctx.globalAlpha = gate.alpha * 0.45 * pulse;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(gate.x, y, 13 + pulse * 3, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.globalAlpha = gate.alpha;
+      if (inStrikeZone) {
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = gate.alpha * 0.45 * pulse;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(gate.x, y, 12 + pulse * 3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = gate.alpha;
+      }
     }
 
-    // Span readout in millimeters-style cartographic ticks
+    // Measurement callout centered on the part
     const reading = Math.round(span * 100);
-    ctx.fillStyle = color;
-    ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = gate.resolved ? color : '#081b27';
+    ctx.font = '800 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(`${reading}m`, gate.x, centerY - 6);
+    ctx.fillText(`${reading}m`, gate.x, centerY + 4);
+
+    // Part type tag above the upper edge
+    ctx.fillStyle = color;
+    ctx.font = '700 9px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(gate.partType || 'ICE BLOCK', gate.x, topY - 10);
 
     ctx.restore();
   }
