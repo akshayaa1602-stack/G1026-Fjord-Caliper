@@ -150,6 +150,9 @@
     perfectLocks: 0,
     caliperSpan: 0.42, // normalized fraction of channel half-height (0.14 .. 0.88)
     targetSpan: 0.42,
+    prevCaliperSpan: 0.42,
+    pressure: 0.16, // 0 .. 0.98 (redline at 0.82)
+    pressureLockout: 0, // seconds remaining when venting from redline
     caliperVelocity: 0,
     shake: 0,
     lockFlash: 0,
@@ -412,9 +415,9 @@
       partWidthVal.textContent = '--m';
     }
 
-    const clampTension = 1 - (state.caliperSpan - 0.14) / (0.88 - 0.14);
-    const kpa = Math.round(120 + clamp(clampTension * 0.85, 0.04, 0.98) * 460);
-    pressureVal.textContent = `${kpa} kPa`;
+    const kpa = Math.round(100 + state.pressure * 520);
+    pressureVal.textContent = state.pressureLockout > 0 ? `VENT ${kpa}` : `${kpa} kPa`;
+    pressureVal.classList.toggle('warn', state.pressure >= 0.82 || state.pressureLockout > 0);
 
     integrityPips.forEach((pip, idx) => {
       pip.classList.toggle('active', idx < state.integrity);
@@ -435,6 +438,9 @@
     state.perfectLocks = 0;
     state.caliperSpan = 0.48;
     state.targetSpan = 0.48;
+    state.prevCaliperSpan = 0.48;
+    state.pressure = 0.16;
+    state.pressureLockout = 0;
     state.shake = 0;
     state.lockFlash = 0;
     state.gates = [];
@@ -697,19 +703,45 @@
       state.caliperSpan = 0.42 + Math.sin(state.time * 0.9) * 0.14;
       state.targetSpan = state.caliperSpan;
     } else {
-      const kbSpeed = 0.85;
-      if (keys.widen) {
-        pointerActive = false;
-        state.targetSpan = clamp(state.targetSpan + kbSpeed * dt, 0.14, 0.88);
+      if (state.pressureLockout > 0) {
+        state.pressureLockout = Math.max(0, state.pressureLockout - dt);
+        state.pressure = Math.max(0.28, state.pressure - dt * 0.55);
+      } else {
+        const kbSpeed = 0.85;
+        if (keys.widen) {
+          pointerActive = false;
+          state.targetSpan = clamp(state.targetSpan + kbSpeed * dt, 0.14, 0.88);
+        }
+        if (keys.narrow) {
+          pointerActive = false;
+          state.targetSpan = clamp(state.targetSpan - kbSpeed * dt, 0.14, 0.88);
+        }
+        // Smooth caliper inertia
+        const lerp = pointerActive ? 16 : 12;
+        state.caliperSpan += (state.targetSpan - state.caliperSpan) * Math.min(1, dt * lerp);
+
+        // Build pressure during caliper adjustments; cool when steady
+        const deltaSpan = Math.abs(state.caliperSpan - state.prevCaliperSpan);
+        const baseline = 0.14 + (1 - (state.caliperSpan - 0.14) / 0.74) * 0.22;
+        if (deltaSpan > 0.001) {
+          state.pressure += deltaSpan * 1.95;
+        } else {
+          state.pressure += (baseline - state.pressure) * Math.min(1, dt * 1.8);
+        }
+
+        // Prevent exceeding critical redline (hard clamp + safety vent lockout)
+        if (state.pressure >= 0.96) {
+          state.pressure = 0.96;
+          state.pressureLockout = 0.75;
+          state.shake = Math.max(state.shake, 5);
+          playTone(145, 0.24, 'sawtooth', 0.05, 85);
+          spawnParticles(getCaliperX(), getChannelCenterY(), '#e9f7ff', 14);
+          addPopup(getCaliperX(), getChannelCenterY() - 48, 'REDLINE VENT!', '#e26b5c');
+        }
+        state.pressure = clamp(state.pressure, 0.08, 0.96);
+        state.prevCaliperSpan = state.caliperSpan;
+        playTickIfNeeded();
       }
-      if (keys.narrow) {
-        pointerActive = false;
-        state.targetSpan = clamp(state.targetSpan - kbSpeed * dt, 0.14, 0.88);
-      }
-      // Smooth caliper inertia
-      const lerp = pointerActive ? 16 : 12;
-      state.caliperSpan += (state.targetSpan - state.caliperSpan) * Math.min(1, dt * lerp);
-      playTickIfNeeded();
     }
 
     // Decay feedback timers
@@ -1169,13 +1201,9 @@
     ctx.fillStyle = spineGrad;
     ctx.fillRect(x - 3, topY, 6, botY - topY);
 
-    // Compute live pressure (higher when jaws clamp tighter + subtle pulse)
-    const clampTension = 1 - (state.caliperSpan - 0.14) / (0.88 - 0.14);
-    const pressureNorm = clamp(
-      clampTension * 0.85 + Math.sin(state.time * 3.2) * 0.03 + state.lockFlash * 0.18,
-      0.04,
-      0.98
-    );
+    // Live central gauge pressure (clamped below 1.0 to prevent exceeding redline)
+    const pressureNorm = clamp(state.pressure + state.lockFlash * 0.06, 0.04, 0.98);
+    const isRedline = state.pressure >= 0.82 || state.pressureLockout > 0;
 
     // Live alignment check against nearest approaching gate
     const cfg = LEVELS[selectedLevel] || LEVELS[1];
@@ -1256,12 +1284,23 @@
     ctx.fill();
 
     ctx.fillStyle = '#1b313f';
-    ctx.strokeStyle = '#e0b36a';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = isRedline ? '#e26b5c' : '#e0b36a';
+    ctx.lineWidth = isRedline ? 3.8 : 3;
     ctx.beginPath();
     ctx.arc(0, 0, gaugeR, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    if (isRedline) {
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.3 * Math.sin(state.time * 18);
+      ctx.strokeStyle = '#e26b5c';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(0, 0, gaugeR + 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Inner dark glass dial face
     ctx.fillStyle = '#091822';
@@ -1307,14 +1346,14 @@
 
     // Live caliper & pressure readout badge
     const reading = Math.round(state.caliperSpan * 100);
-    const kpa = Math.round(120 + pressureNorm * 460);
+    const kpa = Math.round(100 + pressureNorm * 520);
     ctx.fillStyle = '#f7d99c';
     ctx.font = '800 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'right';
     ctx.fillText(`CAL ${reading}m`, x - 34, centerY - 2);
-    ctx.fillStyle = '#a9d6e8';
+    ctx.fillStyle = isRedline ? '#e26b5c' : '#a9d6e8';
     ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`${kpa} kPa`, x - 34, centerY + 11);
+    ctx.fillText(isRedline ? `REDLINE ${kpa}` : `${kpa} kPa`, x - 34, centerY + 11);
   }
 
   function drawParticlesAndPopups() {
