@@ -946,13 +946,15 @@
     const maxHalf = getMaxHalfGap();
     const topY = centerY - state.caliperSpan * maxHalf;
     const botY = centerY + state.caliperSpan * maxHalf;
+    const topBank = centerY - maxHalf - 16;
+    const botBank = centerY + maxHalf + 16;
 
     // Soft lock flash glow
     if (state.lockFlash > 0) {
       ctx.save();
-      ctx.globalAlpha = state.lockFlash * 0.4;
+      ctx.globalAlpha = state.lockFlash * 0.42;
       ctx.strokeStyle = state.lockFlashColor;
-      ctx.lineWidth = 18 * state.lockFlash;
+      ctx.lineWidth = 22 * state.lockFlash;
       ctx.beginPath();
       ctx.moveTo(x, topY);
       ctx.lineTo(x, botY);
@@ -960,56 +962,8 @@
       ctx.restore();
     }
 
-    // Vertical brass spine
-    ctx.strokeStyle = '#e0b36a';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(x, topY);
-    ctx.lineTo(x, botY);
-    ctx.stroke();
-
-    // Scale ticks along the spine
-    ctx.strokeStyle = 'rgba(247, 217, 156, 0.55)';
-    ctx.lineWidth = 1;
-    const tickCount = 10;
-    for (let i = 1; i < tickCount; i++) {
-      const ty = topY + (i / tickCount) * (botY - topY);
-      const len = i === 5 ? 10 : 5;
-      ctx.beginPath();
-      ctx.moveTo(x - len, ty);
-      ctx.lineTo(x + len, ty);
-      ctx.stroke();
-    }
-
-    // Brass caliper jaws (top and bottom pointers)
-    const drawJaw = (y, dir) => {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.fillStyle = '#f0c980';
-      ctx.strokeStyle = '#10202b';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(-22, dir * 10);
-      ctx.lineTo(22, dir * 10);
-      ctx.lineTo(14, 0);
-      ctx.lineTo(-14, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Center indicator notch
-      ctx.fillStyle = '#fff5dc';
-      ctx.beginPath();
-      ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    };
-
-    drawJaw(topY, -1);
-    drawJaw(botY, 1);
-
     // Subtle strike-zone bracket around caliper X
-    ctx.strokeStyle = 'rgba(224, 179, 106, 0.2)';
+    ctx.strokeStyle = 'rgba(173, 224, 245, 0.22)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(x - 130, centerY - maxHalf - 6);
@@ -1018,12 +972,179 @@
     ctx.lineTo(x + 130, centerY + maxHalf + 6);
     ctx.stroke();
 
-    // Live caliper reading badge
+    // Full-height steel guide rail anchored to the glacier shelves
+    ctx.fillStyle = '#183242';
+    ctx.fillRect(x - 5, topBank, 10, botBank - topBank);
+    ctx.strokeStyle = 'rgba(206, 238, 252, 0.32)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x - 5, topBank, 10, botBank - topBank);
+
+    // Engraved main ruler graduations along the guide rail
+    for (let i = 0; i <= 20; i++) {
+      const ty = centerY - maxHalf + (i / 20) * (maxHalf * 2);
+      const major = i % 5 === 0;
+      ctx.strokeStyle = major ? 'rgba(247, 217, 156, 0.65)' : 'rgba(206, 238, 252, 0.28)';
+      ctx.lineWidth = major ? 1.4 : 0.9;
+      ctx.beginPath();
+      ctx.moveTo(x - (major ? 10 : 6), ty);
+      ctx.lineTo(x - 5, ty);
+      ctx.moveTo(x + 5, ty);
+      ctx.lineTo(x + (major ? 10 : 6), ty);
+      ctx.stroke();
+    }
+
+    // Heavy glacier-shelf anchor clamps at top & bottom banks
+    for (const ay of [topBank, botBank]) {
+      ctx.fillStyle = '#243c4c';
+      ctx.strokeStyle = '#e0b36a';
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(x - 16, ay - 7, 32, 14);
+      ctx.strokeRect(x - 16, ay - 7, 32, 14);
+    }
+
+    // Inner clamped brass spine between the two vernier jaws
+    const spineGrad = ctx.createLinearGradient(x - 6, 0, x + 6, 0);
+    spineGrad.addColorStop(0, '#9e7438');
+    spineGrad.addColorStop(0.5, '#f7d99c');
+    spineGrad.addColorStop(1, '#9e7438');
+    ctx.fillStyle = spineGrad;
+    ctx.fillRect(x - 3, topY, 6, botY - topY);
+
+    // Compute live pressure (higher when jaws clamp tighter + subtle pulse)
+    const clampTension = 1 - (state.caliperSpan - 0.14) / (0.88 - 0.14);
+    const pressureNorm = clamp(
+      clampTension * 0.85 + Math.sin(state.time * 3.2) * 0.03 + state.lockFlash * 0.18,
+      0.04,
+      0.98
+    );
+
+    // Adjustable vernier jaws (upper & lower)
+    const drawVernierJaw = (y, dir) => {
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Machined sliding collar around the rail
+      ctx.fillStyle = '#1d3848';
+      ctx.strokeStyle = '#e0b36a';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(-14, dir * 2 - (dir < 0 ? 18 : 0), 28, 18, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      // Vernier sub-scale ticks on the collar
+      ctx.strokeStyle = 'rgba(233, 247, 255, 0.72)';
+      ctx.lineWidth = 1;
+      const tickBaseY = dir < 0 ? -15 : 5;
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * 4.5, tickBaseY);
+        ctx.lineTo(i * 4.5, tickBaseY + 7);
+        ctx.stroke();
+      }
+
+      // Extended caliper jaw blade facing the fjord channel
+      ctx.fillStyle = '#f0c980';
+      ctx.strokeStyle = '#0c1e29';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-28, dir * 12);
+      ctx.lineTo(36, dir * 12);
+      ctx.lineTo(26, 0);
+      ctx.lineTo(-18, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Frosted tip highlight on the leading edge
+      ctx.fillStyle = '#e9f7ff';
+      ctx.beginPath();
+      ctx.arc(24, dir * 2, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tension LED dot on collar
+      ctx.fillStyle = pressureNorm > 0.75 ? '#e26b5c' : pressureNorm > 0.45 ? '#f7d99c' : '#7fd8be';
+      ctx.beginPath();
+      ctx.arc(-9, dir * 10, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    };
+
+    drawVernierJaw(topY, -1);
+    drawVernierJaw(botY, 1);
+
+    // Central circular pressure gauge mounted on the spine
+    const gaugeR = 26;
+    ctx.save();
+    ctx.translate(x, centerY);
+
+    // Outer brass bezel shadow & body
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.beginPath();
+    ctx.arc(0, 3, gaugeR + 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#1b313f';
+    ctx.strokeStyle = '#e0b36a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, gaugeR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner dark glass dial face
+    ctx.fillStyle = '#091822';
+    ctx.beginPath();
+    ctx.arc(0, 0, gaugeR - 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pressure arc segments (calm ice -> amber -> danger red)
+    const startAng = Math.PI * 0.75;
+    const totalArc = Math.PI * 1.5;
+    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = '#7fd8be';
+    ctx.beginPath();
+    ctx.arc(0, 0, gaugeR - 8, startAng, startAng + totalArc * 0.45);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#f7d99c';
+    ctx.beginPath();
+    ctx.arc(0, 0, gaugeR - 8, startAng + totalArc * 0.45, startAng + totalArc * 0.75);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#e26b5c';
+    ctx.beginPath();
+    ctx.arc(0, 0, gaugeR - 8, startAng + totalArc * 0.75, startAng + totalArc);
+    ctx.stroke();
+
+    // Animated pressure needle
+    const needleAng = startAng + pressureNorm * totalArc;
+    ctx.strokeStyle = '#fff5dc';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(needleAng) * (gaugeR - 7), Math.sin(needleAng) * (gaugeR - 7));
+    ctx.stroke();
+
+    // Brass center pin
+    ctx.fillStyle = '#e0b36a';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+
+    // Live caliper & pressure readout badge
     const reading = Math.round(state.caliperSpan * 100);
+    const kpa = Math.round(120 + pressureNorm * 460);
     ctx.fillStyle = '#f7d99c';
     ctx.font = '800 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'right';
-    ctx.fillText(`CAL ${reading}m`, x - 28, centerY + 4);
+    ctx.fillText(`CAL ${reading}m`, x - 34, centerY - 2);
+    ctx.fillStyle = '#a9d6e8';
+    ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(`${kpa} kPa`, x - 34, centerY + 11);
   }
 
   function drawParticlesAndPopups() {
