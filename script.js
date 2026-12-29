@@ -147,6 +147,10 @@
     stars: [],
     mountains: [],
     mistBands: [],
+    icebergs: [],
+    snowflakes: [],
+    glacierTop: [],
+    glacierBot: [],
     spawnTimer: 0,
   };
 
@@ -214,6 +218,51 @@
         w: 0.25 + Math.random() * 0.22,
         speed: 0.008 + Math.random() * 0.012,
         alpha: 0.04 + Math.random() * 0.06,
+      });
+    }
+
+    // Floating icebergs drifting along the fjord
+    state.icebergs = [];
+    for (let i = 0; i < 6; i++) {
+      const topSide = i % 2 === 0;
+      state.icebergs.push({
+        x: Math.random(),
+        lane: topSide ? 0.08 + Math.random() * 0.14 : 0.78 + Math.random() * 0.14,
+        w: 36 + Math.random() * 44,
+        h: 16 + Math.random() * 14,
+        speed: 0.014 + Math.random() * 0.018,
+        bobPhase: Math.random() * Math.PI * 2,
+        peakShift: (Math.random() - 0.5) * 0.3,
+      });
+    }
+
+    // Falling snow particles
+    state.snowflakes = [];
+    for (let i = 0; i < 75; i++) {
+      state.snowflakes.push({
+        x: Math.random(),
+        y: Math.random(),
+        r: 0.8 + Math.random() * 1.9,
+        vy: 0.03 + Math.random() * 0.055,
+        vx: -0.012 - Math.random() * 0.015,
+        sway: Math.random() * Math.PI * 2,
+        alpha: 0.25 + Math.random() * 0.5,
+      });
+    }
+
+    // Jagged glacier shelf profiles for top & bottom banks
+    state.glacierTop = [];
+    state.glacierBot = [];
+    const shelfPts = 22;
+    for (let i = 0; i <= shelfPts; i++) {
+      const t = i / shelfPts;
+      state.glacierTop.push({
+        t,
+        ridge: 10 + (Math.sin(t * Math.PI * 9 + 0.4) * 0.5 + 0.5) * 20,
+      });
+      state.glacierBot.push({
+        t,
+        ridge: 10 + (Math.sin(t * Math.PI * 8 + 1.8) * 0.5 + 0.5) * 22,
       });
     }
   }
@@ -539,6 +588,24 @@
       if (m.x + m.w < 0) m.x = 1.05;
     }
 
+    // Drift floating icebergs
+    const iceBoost = state.mode === 'playing' ? 1 + (state.sector - 1) * 0.22 : 0.7;
+    for (const berg of state.icebergs) {
+      berg.x -= berg.speed * iceBoost * dt;
+      if (berg.x < -0.14) berg.x = 1.12;
+    }
+
+    // Update falling snow
+    for (const f of state.snowflakes) {
+      f.y += f.vy * dt;
+      f.x += (f.vx + Math.sin(state.time * 1.4 + f.sway) * 0.006) * dt;
+      if (f.y > 1.02) {
+        f.y = -0.02;
+        f.x = Math.random();
+      }
+      if (f.x < -0.02) f.x = 1.02;
+    }
+
     if (state.mode === 'playing') {
       const caliperX = getCaliperX();
       const cfg = LEVELS[selectedLevel] || LEVELS[1];
@@ -619,19 +686,65 @@
       ctx.fill();
     }
 
-    // Distant fjord ridge silhouettes
-    const colors = ['#0d202c', '#102836', '#0c202a'];
+    // Distant snow-capped fjord peaks
+    const colors = ['#0d2433', '#123144', '#0e2838'];
     for (const m of state.mountains) {
       ctx.fillStyle = colors[m.layer];
       ctx.beginPath();
-      ctx.moveTo(0, height * 0.4);
+      ctx.moveTo(0, height * 0.42);
       for (const p of m.pts) {
         ctx.lineTo(p.t * width, p.y * height);
       }
-      ctx.lineTo(width, height * 0.4);
+      ctx.lineTo(width, height * 0.42);
       ctx.closePath();
       ctx.fill();
+
+      // Glacial snow cap highlight along the upper ridge
+      ctx.strokeStyle = m.layer === 0 ? 'rgba(214, 240, 252, 0.22)' : 'rgba(186, 228, 246, 0.16)';
+      ctx.lineWidth = m.layer === 0 ? 2.5 : 1.5;
+      ctx.beginPath();
+      m.pts.forEach((p, idx) => {
+        if (idx === 0) ctx.moveTo(p.t * width, p.y * height);
+        else ctx.lineTo(p.t * width, p.y * height);
+      });
+      ctx.stroke();
     }
+  }
+
+  function drawIceberg(x, y, w, h, peakShift) {
+    const px = x + w * peakShift;
+
+    // Underwater teal shadow reflection
+    ctx.fillStyle = 'rgba(72, 168, 198, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + h * 0.45, w * 0.52, h * 0.38, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Left sunlit snow face
+    ctx.fillStyle = '#dff5ff';
+    ctx.beginPath();
+    ctx.moveTo(x - w * 0.5, y + h * 0.18);
+    ctx.lineTo(px, y - h * 0.72);
+    ctx.lineTo(x + w * 0.08, y + h * 0.24);
+    ctx.closePath();
+    ctx.fill();
+
+    // Right glacial blue shaded face
+    ctx.fillStyle = '#6db6d4';
+    ctx.beginPath();
+    ctx.moveTo(px, y - h * 0.72);
+    ctx.lineTo(x + w * 0.5, y + h * 0.16);
+    ctx.lineTo(x + w * 0.08, y + h * 0.24);
+    ctx.closePath();
+    ctx.fill();
+
+    // Foam wake line
+    ctx.strokeStyle = 'rgba(233, 249, 255, 0.45)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x - w * 0.56, y + h * 0.2);
+    ctx.quadraticCurveTo(x, y + h * 0.32, x + w * 0.56, y + h * 0.18);
+    ctx.stroke();
   }
 
   function drawWaterChannel() {
@@ -639,34 +752,48 @@
     const maxHalf = getMaxHalfGap();
     const topBank = centerY - maxHalf - 18;
     const botBank = centerY + maxHalf + 18;
+    const chH = botBank - topBank;
 
-    // Water fill
+    // Deep arctic fjord water fill
     const waterGrad = ctx.createLinearGradient(0, topBank, 0, botBank);
-    waterGrad.addColorStop(0, '#0c212c');
-    waterGrad.addColorStop(0.5, '#184457');
-    waterGrad.addColorStop(1, '#0b1e29');
+    waterGrad.addColorStop(0, '#0a202d');
+    waterGrad.addColorStop(0.28, '#133d52');
+    waterGrad.addColorStop(0.5, '#1b536b');
+    waterGrad.addColorStop(0.72, '#133d52');
+    waterGrad.addColorStop(1, '#091d29');
     ctx.fillStyle = waterGrad;
-    ctx.fillRect(0, topBank, width, botBank - topBank);
+    ctx.fillRect(0, topBank, width, chH);
 
-    // Animated current ripples
-    ctx.strokeStyle = 'rgba(182, 224, 238, 0.08)';
-    ctx.lineWidth = 1.5;
-    for (let i = 0; i < 9; i++) {
-      const y = topBank + 24 + (i / 8) * (botBank - topBank - 48);
-      const offset = ((state.time * (38 + i * 7)) % 180);
+    // Subtle glowing narrow navigation fairway in the center
+    const fairwayGrad = ctx.createLinearGradient(0, centerY - maxHalf * 0.75, 0, centerY + maxHalf * 0.75);
+    fairwayGrad.addColorStop(0, 'rgba(135, 218, 245, 0)');
+    fairwayGrad.addColorStop(0.5, 'rgba(135, 218, 245, 0.09)');
+    fairwayGrad.addColorStop(1, 'rgba(135, 218, 245, 0)');
+    ctx.fillStyle = fairwayGrad;
+    ctx.fillRect(0, centerY - maxHalf * 0.75, width, maxHalf * 1.5);
+
+    // Animated flowing current ribbons
+    for (let i = 0; i < 11; i++) {
+      const y = topBank + 20 + (i / 10) * (chH - 40);
+      const speed = 34 + (i % 4) * 14;
+      const offset = (state.time * speed) % 200;
+      ctx.strokeStyle = i % 3 === 0 ? 'rgba(218, 245, 255, 0.14)' : 'rgba(148, 216, 238, 0.08)';
+      ctx.lineWidth = i % 3 === 0 ? 1.8 : 1.1;
       ctx.beginPath();
-      for (let x = -180; x < width + 180; x += 90) {
+      for (let x = -200; x < width + 200; x += 100) {
         const px = x - offset;
+        const amp = 2.5 + Math.sin(state.time * 1.5 + i) * 1.5;
         ctx.moveTo(px, y);
-        ctx.quadraticCurveTo(px + 22, y - 3, px + 44, y);
+        ctx.quadraticCurveTo(px + 25, y - amp, px + 50, y);
+        ctx.quadraticCurveTo(px + 75, y + amp, px + 100, y);
       }
       ctx.stroke();
     }
 
-    // Center datum line (subtle cartographic brass dashed line)
+    // Center datum line (brass cartographic dashed line)
     ctx.save();
     ctx.setLineDash([8, 10]);
-    ctx.strokeStyle = 'rgba(224, 179, 106, 0.22)';
+    ctx.strokeStyle = 'rgba(224, 179, 106, 0.24)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, centerY);
@@ -674,14 +801,46 @@
     ctx.stroke();
     ctx.restore();
 
-    // Fjord rocky banks framing the channel
-    ctx.fillStyle = '#09141c';
-    ctx.fillRect(0, topBank - 14, width, 16);
+    // Floating icebergs near the narrow channel edges
+    for (const berg of state.icebergs) {
+      const bx = berg.x * width;
+      const by = topBank + berg.lane * chH + Math.sin(state.time * 1.8 + berg.bobPhase) * 3.5;
+      drawIceberg(bx, by, berg.w, berg.h, berg.peakShift);
+    }
+
+    // Top glacier cliff shelf & snowy overhang
+    ctx.fillStyle = '#0b1c27';
+    ctx.fillRect(0, topBank - 28, width, 30);
+
+    ctx.fillStyle = '#cceafa';
+    ctx.beginPath();
+    ctx.moveTo(0, topBank);
+    for (const p of state.glacierTop) {
+      ctx.lineTo(p.t * width, topBank - p.ridge);
+    }
+    ctx.lineTo(width, topBank);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#79bdd8';
+    ctx.fillRect(0, topBank - 3, width, 4);
+
+    // Bottom glacier cliff shelf & snowy ridge
+    ctx.fillStyle = '#07141d';
     ctx.fillRect(0, botBank - 2, width, height - botBank + 4);
 
-    // Subtle ivory waterline highlight
-    ctx.strokeStyle = 'rgba(237, 243, 245, 0.18)';
-    ctx.lineWidth = 1.2;
+    ctx.fillStyle = '#b9e0f2';
+    ctx.beginPath();
+    ctx.moveTo(0, botBank);
+    for (const p of state.glacierBot) {
+      ctx.lineTo(p.t * width, botBank + p.ridge);
+    }
+    ctx.lineTo(width, botBank);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(233, 249, 255, 0.48)';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(0, topBank);
     ctx.lineTo(width, topBank);
@@ -695,11 +854,22 @@
       const gy = m.y * height;
       const gw = m.w * width;
       const mist = ctx.createRadialGradient(gx + gw * 0.5, gy, 10, gx + gw * 0.5, gy, gw * 0.5);
-      mist.addColorStop(0, `rgba(210, 232, 240, ${m.alpha})`);
-      mist.addColorStop(1, 'rgba(210, 232, 240, 0)');
+      mist.addColorStop(0, `rgba(216, 240, 250, ${m.alpha})`);
+      mist.addColorStop(1, 'rgba(216, 240, 250, 0)');
       ctx.fillStyle = mist;
       ctx.fillRect(gx, gy - 45, gw, 90);
     }
+  }
+
+  function drawSnow() {
+    ctx.fillStyle = '#eef8ff';
+    for (const f of state.snowflakes) {
+      ctx.globalAlpha = f.alpha;
+      ctx.beginPath();
+      ctx.arc(f.x * width, f.y * height, f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   }
 
   function drawGate(gate) {
@@ -890,6 +1060,7 @@
     drawWaterChannel();
     for (const g of state.gates) drawGate(g);
     drawCaliper();
+    drawSnow();
     drawParticlesAndPopups();
 
     ctx.restore();
