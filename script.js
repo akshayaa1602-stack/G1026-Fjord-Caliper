@@ -109,6 +109,13 @@
     playTone(170, 0.28, 'sawtooth', 0.07, 92);
   }
 
+  function sfxVictory() {
+    playTone(523.25, 0.16, 'triangle', 0.09);
+    setTimeout(() => playTone(659.25, 0.16, 'triangle', 0.09), 110);
+    setTimeout(() => playTone(783.99, 0.18, 'triangle', 0.09), 220);
+    setTimeout(() => playTone(1046.5, 0.36, 'sine', 0.1), 340);
+  }
+
   function sfxStart() {
     playTone(330, 0.16, 'triangle', 0.07);
     setTimeout(() => playTone(494, 0.24, 'sine', 0.07), 70);
@@ -618,7 +625,7 @@
     // Level completion condition: measure & clear target number of parts
     const levelGoal = cfg.goal || 0;
     if (levelGoal > 0 && state.gatesCleared >= levelGoal) {
-      sfxLockPerfect();
+      sfxVictory();
       updateHUD();
       endGame(`LEVEL ${String(selectedLevel).padStart(2, '0')} VICTORY`, true);
       return;
