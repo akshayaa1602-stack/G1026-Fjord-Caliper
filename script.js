@@ -36,6 +36,7 @@
   const overOverlay = document.getElementById('overOverlay');
   const overMenuBtn = document.getElementById('overMenuBtn');
   const retryBtn = document.getElementById('retryBtn');
+  const nextLevelBtn = document.getElementById('nextLevelBtn');
 
   const sortDock = document.getElementById('sortDock');
   const sortStatus = document.getElementById('sortStatus');
@@ -460,7 +461,7 @@
     overOverlay.classList.add('hidden');
   }
 
-  function endGame(reason = 'HULL BREACHED') {
+  function endGame(reason = 'HULL BREACHED', victory = false) {
     state.mode = 'gameover';
     state.pendingSort = null;
     sortDock.classList.add('hidden');
@@ -469,6 +470,8 @@
       localStorage.setItem(BEST_KEY, String(bestScore));
     }
     overTitle.textContent = reason;
+    overTitle.style.color = victory ? '#f7d99c' : '';
+    nextLevelBtn.classList.toggle('hidden', !(victory && selectedLevel < 4));
     updateHUD();
     finalScore.textContent = state.score;
     finalBest.textContent = bestScore;
@@ -603,6 +606,14 @@
     };
     setSortDockState(`Sort ${state.pendingSort.partType} (Δ${errorM.toFixed(1)}m): press 1 PERFECT · 2 PASS · 3 REJECT`);
 
+    // Level 1 completion condition: measure & clear 5 parts
+    if (selectedLevel === 1 && state.gatesCleared >= 5) {
+      sfxLockPerfect();
+      updateHUD();
+      endGame('LEVEL 01 VICTORY', true);
+      return;
+    }
+
     // Advance sector every 5 cleared gates
     state.sector = 1 + Math.floor(state.gatesCleared / 5);
     if (state.score > bestScore) {
@@ -622,6 +633,10 @@
   levelsBackBtn.addEventListener('click', () => showMenuView('main'));
   menuHudBtn.addEventListener('click', openMainMenu);
   overMenuBtn.addEventListener('click', openMainMenu);
+  nextLevelBtn.addEventListener('click', () => {
+    selectLevel(Math.min(4, selectedLevel + 1));
+    startGame();
+  });
   sortPerfectBtn.addEventListener('click', () => handleSortChoice('perfect'));
   sortPassBtn.addEventListener('click', () => handleSortChoice('good'));
   sortRejectBtn.addEventListener('click', () => handleSortChoice('miss'));
@@ -1505,15 +1520,15 @@
     drawSnow();
     drawParticlesAndPopups();
 
-    // Level 1 guided tutorial banner
-    if (state.mode === 'playing' && selectedLevel === 1 && state.gatesCleared < 2) {
-      let msg = 'TUTORIAL 1/3 · Adjust vernier jaws (Mouse / Drag / W-S) to match the part width';
+    // Level 1 guided tutorial & objective banner
+    if (state.mode === 'playing' && selectedLevel === 1) {
+      let msg = `OBJECTIVE: ${state.gatesCleared}/5 PARTS · Adjust jaws (Mouse / Drag / W-S) to match width`;
       if (state.pendingSort) {
-        msg = 'TUTORIAL 3/3 · Sort the locked part: press 1 PERFECT · 2 PASS · 3 REJECT';
+        msg = `OBJECTIVE: ${state.gatesCleared}/5 · Sort part: 1 PERFECT · 2 PASS · 3 REJECT`;
       } else if (state.gatesCleared === 0 && state.gates.some((g) => !g.resolved && Math.abs(g.x - getCaliperX()) < 130)) {
-        msg = 'TUTORIAL 2/3 · Part in strike zone! Press SPACE or Click to lock reading';
+        msg = `OBJECTIVE: ${state.gatesCleared}/5 · In strike zone! Press SPACE or Click to lock`;
       } else if (state.gatesCleared >= 1) {
-        msg = 'TUTORIAL COMPLETE · Great work! Keep measuring & sorting incoming parts';
+        msg = `OBJECTIVE: ${state.gatesCleared}/5 PARTS CLEARED · Keep measuring & sorting!`;
       }
 
       ctx.save();
